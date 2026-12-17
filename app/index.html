@@ -218,53 +218,33 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
 <script>
-  // GitHub Pages UI uses a validated postMessage bridge. The ID token remains in the Apps Script parent.
   const SIGNIN_URL = 'https://ziongospelministriesnyp.github.io/zion-admin-signin/';
+
   let DATA = null;
   let ACTIVE = 'Dashboard';
-  let PARENT_ORIGIN = '';
-  let CALL_SEQUENCE = 0;
+  let REQUEST_COUNTER = 0;
   const PENDING_CALLS = new Map();
+
   const $ = id => document.getElementById(id);
+
   const esc = value => String(value === undefined || value === null ? '' : value)
-    .replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
+    .replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[character]));
+
   const fmt = value => {
     if (!value) return '—';
     if (typeof value === 'string' && value.includes('T')) return value.replace('T', ' ').slice(0, 16);
     return String(value);
   };
+
   function call(name, args = {}) {
     return new Promise((resolve, reject) => {
-      if (!PARENT_ORIGIN) return reject(new Error('Secure backend connection is not ready. Reload through the Zion sign-in page.'));
-      const id = 'call-' + (++CALL_SEQUENCE) + '-' + Date.now();
+      const id = 'zion_' + Date.now() + '_' + (++REQUEST_COUNTER);
       PENDING_CALLS.set(id, {resolve, reject});
-      window.parent.postMessage({type:'ZION_CALL', id, action:name, args}, PARENT_ORIGIN);
-      window.setTimeout(() => {
-        const pending = PENDING_CALLS.get(id);
-        if (pending) { PENDING_CALLS.delete(id); pending.reject(new Error('The server did not respond. Please retry once.')); }
-      }, 60000);
+      window.parent.postMessage({type:'ZION_CALL', id:id, action:name, args:args}, '*');
     });
   }
-  window.addEventListener('message', event => {
-    if (event.source !== window.parent) return;
-    let host;
-    try { host = new URL(event.origin).hostname; } catch (_) { return; }
-    if (!(host === 'script.google.com' || host.endsWith('.googleusercontent.com'))) return;
-    PARENT_ORIGIN = event.origin;
-    const message = event.data || {};
-    if (message.type === 'ZION_BOOTSTRAP') {
-      if (!message.data || !message.data.actor) return showError('The server returned an incomplete admin profile.');
-      DATA = message.data; renderShell();
-    } else if (message.type === 'ZION_ERROR' || message.type === 'ZION_AUTH_REQUIRED') {
-      showError(message.message || 'Please sign in with an authorized Google account.');
-    } else if (message.type === 'ZION_RESULT') {
-      const pending = PENDING_CALLS.get(message.id);
-      if (!pending) return;
-      PENDING_CALLS.delete(message.id);
-      if (message.ok) pending.resolve(message.data);
-      else pending.reject(new Error(message.error || 'The server could not complete this action.'));
-    }
-  });
 
   function showToast(message) {
     const toast = $('toast');
@@ -290,12 +270,59 @@
     $('authHint').textContent = 'Sign in again with an authorized Google account. Contact the Main Admin if your membership or function assignment is missing.';
     $('googleButton').innerHTML = '<a class="btn primary" href="' + SIGNIN_URL + '" target="_top" rel="noopener">Sign in again</a>';
   }
+
+  function showSignIn(message) {
+    $('loading').classList.add('hidden');
+    $('workspace').classList.add('hidden');
+    $('denied').classList.remove('hidden');
+    $('authTitle').textContent = 'Zion Admin sign in';
+    $('deniedText').textContent = message || 'Continue through the Zion Google sign-in page.';
+    $('authHint').textContent = 'Your Google identity and church permissions are checked before private data is loaded.';
+    $('googleButton').innerHTML = '<a class="btn primary" href="' + SIGNIN_URL + '" target="_top" rel="noopener">Continue with Google</a>';
+  }
+
   function boot() {
     $('loading').classList.remove('hidden');
     $('denied').classList.add('hidden');
     $('workspace').classList.add('hidden');
-    window.parent.postMessage({type:'ZION_READY'}, PARENT_ORIGIN || '*');
+    window.parent.postMessage({type:'ZION_READY'}, '*');
   }
+
+  window.addEventListener('message', function(event) {
+    // The Apps Script bridge is the direct parent and validates this frame's origin/source
+    // before relaying any requests to server-side functions.
+    if (event.source !== window.parent) return;
+    const message = event.data || {};
+
+    if (message.type === 'ZION_BOOTSTRAP') {
+      if (!message.data || !message.data.actor) {
+        showError('The server returned an incomplete admin profile. Please contact the Main Admin.');
+        return;
+      }
+      DATA = message.data;
+      renderShell();
+      $('loading').classList.add('hidden');
+      return;
+    }
+
+    if (message.type === 'ZION_AUTH_REQUIRED') {
+      showSignIn(message.message);
+      return;
+    }
+
+    if (message.type === 'ZION_ERROR') {
+      showError(message.message || 'Unable to load the admin workspace.');
+      return;
+    }
+
+    if (message.type === 'ZION_RESULT' && typeof message.id === 'string') {
+      const pending = PENDING_CALLS.get(message.id);
+      if (!pending) return;
+      PENDING_CALLS.delete(message.id);
+      if (message.ok) pending.resolve(message.data);
+      else pending.reject(new Error(message.error || 'The server action failed.'));
+    }
+  });
 
   function renderShell() {
     $('loading').classList.add('hidden');
@@ -304,16 +331,23 @@
 
     const actor = DATA.actor;
     const isMain = actor.role === 'MAIN_ADMIN';
-    $('stats').classList.toggle('hidden', !isMain);
 
     $('identity').textContent = actor.email || '';
     $('welcomeTitle').textContent = isMain ? 'Welcome back, Main Admin' : 'Welcome, Small Admin';
     $('welcomeSubtitle').textContent = isMain
       ? 'Manage churches, people, permissions, attendance, quotes and events across the platform.'
       : 'Manage only your assigned church functions and records.';
-    $('welcomeMeta').textContent = isMain
-      ? 'Platform-wide administration'
-      : 'Assigned churches: ' + actor.churchIds.length + ' · Functions: ' + actor.functions.join(', ');
+    if (isMain) {
+      $('welcomeMeta').textContent = 'Platform-wide administration';
+    } else {
+      const churchNames = new Map((DATA.Churches || []).map(church => [
+        church.Church_ID,
+        church.Church_Name + (church.Branch_Name ? ' — ' + church.Branch_Name : '')
+      ]));
+      $('welcomeMeta').textContent = (actor.assignmentScopes || []).map(scope =>
+        (churchNames.get(scope.churchId) || scope.churchId) + ' · ' + scope.functionName
+      ).join(' | ');
+    }
     $('rolePill').textContent = isMain ? 'MAIN ADMIN' : 'SMALL ADMIN';
 
     const stats = [
@@ -327,7 +361,7 @@
     ).join('');
 
     const nav = [['Dashboard', '⌂']];
-    if (isMain) nav.push(['Churches', '▦'], ['Members', '♙'], ['All Church Members', '☷'], ['Small admins', '♧']);
+    if (isMain) nav.push(['Churches', '▦'], ['Members', '♙'], ['Small admins', '♧']);
     if (isMain || actor.functions.includes('Attendance')) nav.push(['Attendance', '✓']);
     if (isMain || actor.functions.includes('Quotes')) nav.push(['Quotes', '✦']);
     if (isMain || actor.functions.includes('Events')) nav.push(['Events', '▣']);
@@ -351,24 +385,10 @@
       return;
     }
 
-    if (ACTIVE === 'Attendance') {
-      renderAttendancePage();
-      return;
-    }
-
-    if (ACTIVE === 'All Church Members') {
-      if (DATA.actor.role !== 'MAIN_ADMIN') {
-        $('content').innerHTML = '<div class="panel"><b>Access restricted</b><p class="muted">This directory is available to the Main Admin only.</p></div>';
-        return;
-      }
-      renderAllChurchMembers();
-      return;
-    }
-
     const config = {
       'Churches': ['Churches', 'Church_Name,Branch_Name,City,State,Country,Status', 'Create church', 'createChurch'],
       'Members': ['Members', 'Full_Name,Email,Phone,Status', 'Register member', 'createMember'],
-      'Small admins': ['Admin_Assignments', 'Member_ID,Church_ID,Function,Start_Date,End_Date,Status', 'Appoint Small Admin', 'assignSmallAdmin'],
+      'Small admins': ['Admin_Assignments', 'Member_Name,Member_ID,Church_Name,Function,Start_Date,End_Date,Status', 'Appoint Small Admin', 'assignSmallAdmin'],
       'Attendance': ['Attendance_Sessions', 'Service_or_Event,Church_ID,Session_Date,Session_Type,Status', 'Open attendance', 'openAttendanceSession'],
       'Quotes': ['Quotes', 'Quote_Text,Reference_or_Author,Theme,Language,Publish_Date,Status', 'Create quote', 'createQuote'],
       'Events': ['Events', 'Event_Title,Start_At,End_At,Venue,Audience,Status', 'Create event', 'createEvent'],
@@ -390,177 +410,13 @@
       ? '<button class="btn primary" onclick="openForm(\'' + section[3] + '\')">＋ ' + esc(section[2]) + '</button>'
       : '';
     const memberActions = ACTIVE === 'Members' && DATA.actor.role === 'MAIN_ADMIN'
-      ? '<button class="btn" onclick="openForm(\'assignMemberToChurch\')">Assign to church</button> <button class="btn" onclick="openForm(\'transferMember\')">Transfer</button> <button class="btn" onclick="openForm(\'seedSampleMembers\')">＋ Add sample members</button>'
+      ? '<button class="btn" onclick="openForm(\'assignMemberToChurch\')">Assign to church</button> <button class="btn" onclick="openForm(\'transferMember\')">Transfer</button>'
       : '';
 
     $('content').innerHTML =
       '<div class="panel"><div class="panel-head"><div><h3>' + esc(ACTIVE) + '</h3><p>' + rows.length + ' records in your authorized scope</p></div>' +
       '<div class="tools">' + searchBox + addButton + memberActions + '</div></div>' +
       '<div id="tableHolder">' + tableHtml(rows, columns) + '</div></div>';
-  }
-
-  function localTodayDate() {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    return year + '-' + month + '-' + day;
-  }
-
-  function nextSundayDate() {
-    const date = new Date();
-    const daysUntilSunday = (7 - date.getDay()) % 7;
-    date.setDate(date.getDate() + daysUntilSunday);
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return year + '-' + month + '-' + day;
-  }
-
-  function startSundayAttendance() {
-    openForm('openAttendanceSession', {
-      sessionType: 'Service',
-      name: 'Sunday Worship Service',
-      sessionDate: nextSundayDate()
-    });
-  }
-
-  function startEventAttendance() {
-    const events = (DATA.Events || []).filter(event =>
-      event.Status === 'Published' &&
-      (!event.Approval_Status || event.Approval_Status === 'Approved')
-    );
-    if (!events.length) {
-      showToast('There are no published church events available for attendance yet.');
-      return;
-    }
-    openForm('openAttendanceSession', {mode:'Event', sessionDate:localTodayDate()});
-  }
-
-  function renderAttendancePage() {
-    const sessions = (DATA.Attendance_Sessions || []).slice().sort((a,b) =>
-      String(b.Session_Date || '').localeCompare(String(a.Session_Date || ''))
-    );
-    const churchMap = new Map((DATA.Churches || []).map(church => [
-      church.Church_ID,
-      church.Church_Name + (church.Branch_Name ? ' — ' + church.Branch_Name : '')
-    ]));
-    const withChurch = sessions.map(session => Object.assign({}, session, {
-      Church_Name: churchMap.get(session.Church_ID) || 'Church'
-    }));
-
-    const openSessions = withChurch.filter(session => session.Status === 'Open');
-    const recentClosed = withChurch.filter(session => session.Status !== 'Open').slice(0, 12);
-    const events = (DATA.Events || []).filter(event =>
-      event.Status === 'Published' &&
-      (!event.Approval_Status || event.Approval_Status === 'Approved')
-    );
-    const activeMembers = (DATA.Members || []).filter(member => member.Status !== 'Inactive').length;
-
-    $('content').innerHTML =
-      '<div class="panel"><div class="panel-head"><div><h3>Attendance workspace</h3>' +
-      '<p>Take attendance for Sunday worship or a published event. The member roster is loaded from the selected church only.</p></div>' +
-      '<span class="pill">ATTENDANCE ADMIN</span></div>' +
-      '<div class="grid2">' +
-      '<div class="quick"><div class="qico">☀</div><div><h4>Sunday worship</h4><p>Open a Sunday attendance sheet for your church. The upcoming Sunday date is selected automatically.</p>' +
-      '<button class="btn primary small" onclick="startSundayAttendance()">＋ Start Sunday attendance</button></div></div>' +
-      '<div class="quick"><div class="qico">▣</div><div><h4>Church event</h4><p>' + events.length + ' published events available for attendance.</p>' +
-      '<button class="btn small ' + (events.length ? 'primary' : '') + '" ' + (events.length ? 'onclick="startEventAttendance()"' : 'disabled') + '>＋ Take event attendance</button></div></div>' +
-      '</div></div>' +
-      '<div class="panel"><div class="panel-head"><div><h3>Open attendance sessions</h3><p>' + openSessions.length + ' session(s) ready for marking.</p></div></div>' +
-      tableHtml(openSessions, ['Service_or_Event','Church_Name','Session_Date','Session_Type','Status']) +
-      '</div>' +
-      '<div class="panel"><div class="panel-head"><div><h3>Recent closed sessions</h3><p>Latest completed attendance sessions.</p></div></div>' +
-      tableHtml(recentClosed, ['Service_or_Event','Church_Name','Session_Date','Session_Type','Status']) +
-      '</div>' +
-      '<div class="notice"><b>How attendance works:</b> Open a Sunday or event session, select Mark, update each member’s status, then save. Only active members assigned to that church are included.</div>';
-  }
-
-  const ALL_CHURCH_MEMBER_COLUMNS = [
-    'Member_ID',
-    'Full_Name',
-    'Email',
-    'Phone',
-    'Church',
-    'Branch',
-    'Membership_Status',
-    'Effective_From',
-    'Effective_To',
-    'Member_Status'
-  ];
-
-  // Main Admin directory: one row per member-to-church relationship.
-  // This is separate from the Members management screen.
-  function getAllChurchMembersRows() {
-    const churchMap = new Map(
-      (DATA.Churches || []).map(church => [church.Church_ID, church])
-    );
-    const linksByMember = new Map();
-
-    (DATA.Member_Churches || []).forEach(link => {
-      if (!linksByMember.has(link.Member_ID)) {
-        linksByMember.set(link.Member_ID, []);
-      }
-      linksByMember.get(link.Member_ID).push(link);
-    });
-
-    const rows = [];
-
-    (DATA.Members || []).forEach(member => {
-      const links = linksByMember.get(member.Member_ID) || [];
-
-      if (!links.length) {
-        rows.push({
-          Member_ID: member.Member_ID || '',
-          Full_Name: member.Full_Name || '',
-          Email: member.Email || '',
-          Phone: member.Phone || '',
-          Church: 'Not assigned',
-          Branch: '',
-          Membership_Status: 'Not assigned',
-          Effective_From: '',
-          Effective_To: '',
-          Member_Status: member.Status || ''
-        });
-        return;
-      }
-
-      links.forEach(link => {
-        const church = churchMap.get(link.Church_ID) || {};
-        rows.push({
-          Member_ID: member.Member_ID || '',
-          Full_Name: member.Full_Name || '',
-          Email: member.Email || '',
-          Phone: member.Phone || '',
-          Church: church.Church_Name || 'Unknown church',
-          Branch: church.Branch_Name || '',
-          Membership_Status: link.Membership_Status || '',
-          Effective_From: link.Effective_From || '',
-          Effective_To: link.Effective_To || '',
-          Member_Status: member.Status || ''
-        });
-      });
-    });
-
-    return rows.sort((a, b) =>
-      String(a.Full_Name).localeCompare(String(b.Full_Name)) ||
-      String(a.Church).localeCompare(String(b.Church))
-    );
-  }
-
-  function renderAllChurchMembers() {
-    const rows = getAllChurchMembersRows();
-    const uniqueMembers = (DATA.Members || []).length;
-
-    $('content').innerHTML =
-      '<div class="panel"><div class="panel-head"><div><h3>All Church Members</h3>' +
-      '<p>' + uniqueMembers + ' registered members · ' + rows.length +
-      ' rows, with each church membership shown separately.</p></div>' +
-      '<div class="tools">' +
-      '<input class="search" id="tableSearch" placeholder="Search members or churches…" oninput="filterTable()">' +
-      '</div></div><div id="tableHolder">' +
-      tableHtml(rows, ALL_CHURCH_MEMBER_COLUMNS) +
-      '</div></div>';
   }
 
   function tableHtml(rows, columns) {
@@ -571,6 +427,7 @@
     let extraHeader = '';
     if (ACTIVE === 'Approvals') extraHeader = '<th>Review</th>';
     if (ACTIVE === 'Attendance') extraHeader = '<th>Attendance</th>';
+    if (ACTIVE === 'Small admins') extraHeader = '<th>Action</th>';
 
     const headings = columns.map(column => '<th>' + esc(column.replaceAll('_', ' ')) + '</th>').join('');
     const body = rows.map(row => {
@@ -592,6 +449,11 @@
           ? '<button class="btn small primary" onclick="markAttendance(\'' + esc(row.Session_ID) + '\')">Mark</button> <button class="btn small" onclick="closeAttendance(\'' + esc(row.Session_ID) + '\')">Close</button>'
           : 'Closed') + '</td>';
       }
+      if (ACTIVE === 'Small admins') {
+        extraCell = '<td>' + (row.Status === 'Active'
+          ? '<button class="btn small danger" onclick="revokeSmallAdmin(\'' + esc(row.Assignment_ID) + '\')">Revoke</button>'
+          : esc(row.Status || 'Inactive')) + '</td>';
+      }
       return '<tr>' + cells + extraCell + '</tr>';
     }).join('');
 
@@ -602,22 +464,10 @@
     const search = $('tableSearch');
     if (!search) return;
     const query = search.value.toLowerCase();
-
-    if (ACTIVE === 'All Church Members') {
-      const rows = getAllChurchMembersRows().filter(row =>
-        ALL_CHURCH_MEMBER_COLUMNS.some(column =>
-          String(row[column] || '').toLowerCase().includes(query)
-        )
-      );
-      $('tableHolder').innerHTML =
-        tableHtml(rows, ALL_CHURCH_MEMBER_COLUMNS);
-      return;
-    }
-
     const config = {
       'Churches': ['Churches', 'Church_Name,Branch_Name,City,State,Country,Status'],
       'Members': ['Members', 'Full_Name,Email,Phone,Status'],
-      'Small admins': ['Admin_Assignments', 'Member_ID,Church_ID,Function,Start_Date,End_Date,Status'],
+      'Small admins': ['Admin_Assignments', 'Member_Name,Member_ID,Church_Name,Function,Start_Date,End_Date,Status'],
       'Attendance': ['Attendance_Sessions', 'Service_or_Event,Church_ID,Session_Date,Session_Type,Status'],
       'Quotes': ['Quotes', 'Quote_Text,Reference_or_Author,Theme,Language,Publish_Date,Status'],
       'Events': ['Events', 'Event_Title,Start_At,End_At,Venue,Audience,Status'],
@@ -634,68 +484,8 @@
     $('tableHolder').innerHTML = tableHtml(rows, columns);
   }
 
-  function smallAdminDashboard() {
-    const actor = DATA.actor;
-    const churches = DATA.Churches || [];
-    const churchCards = churches.length
-      ? churches.map(church =>
-          '<div class="quick"><div class="qico">⌂</div><div><h4>' +
-          esc(church.Church_Name || 'Church') + '</h4><p>' +
-          esc([church.Branch_Name, church.City, church.State].filter(Boolean).join(' · ')) +
-          '</p><span class="status ' + esc(church.Status || 'Active') + '">' +
-          esc(church.Status || 'Active') + '</span></div></div>'
-        ).join('')
-      : '<div class="empty"><b>No assigned church details</b>Ask the Main Admin to review your church assignment.</div>';
-
-    const tools = [];
-    if (actor.functions.includes('Attendance')) {
-      tools.push(['✓', 'Sunday & event attendance', 'Open a Sunday service or take attendance for a published church event.', 'Attendance']);
-    }
-    if (actor.functions.includes('Quotes')) {
-      tools.push(['✦', 'Daily quotes', 'Prepare and submit a Bible verse or devotional quote.', 'Quotes']);
-    }
-    if (actor.functions.includes('Events')) {
-      tools.push(['▣', 'Church events', 'Create and manage events for your assigned church.', 'Events']);
-    }
-
-    const toolsHtml = tools.length
-      ? tools.map(item =>
-          '<div class="quick"><div class="qico">' + item[0] + '</div><div><h4>' +
-          esc(item[1]) + '</h4><p>' + esc(item[2]) +
-          '</p><button class="btn small primary" onclick="navigate(\'' + item[3] +
-          '\')">Open workspace →</button></div></div>'
-        ).join('')
-      : '<div class="empty"><b>No active functions</b>Contact the Main Admin to review your assignments.</div>';
-
-    const activeMembers = (DATA.Members || []).filter(member => member.Status !== 'Inactive').length;
-    const openSessions = (DATA.Attendance_Sessions || []).filter(session => session.Status === 'Open').length;
-    const publishedEvents = (DATA.Events || []).filter(event => event.Status === 'Published').length;
-
-    $('content').innerHTML =
-      '<div class="panel"><div class="panel-head"><div><h3>Your Small Admin Workspace</h3>' +
-      '<p>Only the churches and tools assigned to your account are available here.</p></div>' +
-      '<span class="pill">SMALL ADMIN</span></div>' +
-      '<div class="stats">' +
-      '<div class="stat"><strong>' + churches.length + '</strong><span>Assigned churches</span></div>' +
-      '<div class="stat"><strong>' + activeMembers + '</strong><span>Active roster members</span></div>' +
-      '<div class="stat"><strong>' + openSessions + '</strong><span>Open attendance sessions</span></div>' +
-      '<div class="stat"><strong>' + publishedEvents + '</strong><span>Published events</span></div>' +
-      '</div></div>' +
-      '<div class="panel"><div class="panel-head"><div><h3>Your assigned churches</h3>' +
-      '<p>Your account is limited to these church records.</p></div></div>' +
-      '<div class="grid2">' + churchCards + '</div></div>' +
-      '<div class="panel"><div class="panel-head"><div><h3>Your permitted workspaces</h3>' +
-      '<p>Choose a workspace to complete your assigned tasks.</p></div></div>' +
-      '<div class="grid2">' + toolsHtml + '</div></div>' +
-      '<div class="notice"><b>Privacy and access:</b> Member and attendance information is restricted to your assigned church scope. The All Church Members directory and platform-wide administration are reserved for the Main Admin.</div>';
-  }
-
   function dashboard() {
     const isMain = DATA.actor.role === 'MAIN_ADMIN';
-    if (!isMain) {
-      smallAdminDashboard();
-      return;
-    }
     const cards = [];
 
     if (isMain) {
@@ -749,11 +539,24 @@
     return '<div class="field full"><label>' + esc(label) + (required ? ' *' : '') + '</label><textarea name="' + esc(name) + '" ' + (required ? 'required' : '') + '></textarea></div>';
   }
 
-  function openForm(action, preset = {}) {
-    const churches = (DATA.Churches || []).filter(church => church.Status !== 'Inactive').map(church => ({
-      value: church.Church_ID,
-      label: church.Church_Name + (church.Branch_Name ? ' — ' + church.Branch_Name : '')
-    }));
+  function openForm(action) {
+    const actionFunction = {
+      openAttendanceSession: 'Attendance',
+      createQuote: 'Quotes',
+      createEvent: 'Events'
+    }[action];
+    const assignedChurchIds = DATA.actor.role === 'MAIN_ADMIN' || !actionFunction
+      ? null
+      : new Set((DATA.actor.assignmentScopes || [])
+          .filter(scope => scope.functionName === actionFunction)
+          .map(scope => scope.churchId));
+    const churches = (DATA.Churches || [])
+      .filter(church => church.Status !== 'Inactive' &&
+        (!assignedChurchIds || assignedChurchIds.has(church.Church_ID)))
+      .map(church => ({
+        value: church.Church_ID,
+        label: church.Church_Name + (church.Branch_Name ? ' — ' + church.Branch_Name : '')
+      }));
     const members = (DATA.Members || []).filter(member => member.Status !== 'Inactive').map(member => ({
       value: member.Member_ID,
       label: member.Full_Name + ' · ' + member.Email
@@ -817,41 +620,12 @@
       fieldsHtml = selectField('churchId', 'Church', churches) + field('title', 'Announcement title', 'text', true, true) +
         textarea('message', 'Message', true) + field('audience', 'Audience', 'text', false) + field('scheduledAt', 'Proposed send date and time', 'datetime-local');
     }
-    if (action === 'seedSampleMembers') {
-      title = 'Add sample church members';
-      hint = 'Create clearly labelled demo members in one church. Demo emails use the reserved .invalid domain and cannot receive messages.';
-      fieldsHtml = selectField('churchId', 'Church', churches) +
-        selectField('count', 'Number of sample members', [
-          {value:'5',label:'5 sample members'},
-          {value:'8',label:'8 sample members'},
-          {value:'10',label:'10 sample members'},
-          {value:'15',label:'15 sample members'},
-          {value:'25',label:'25 sample members'}
-        ]);
-    }
     if (action === 'openAttendanceSession') {
-      const publishedEvents = (DATA.Events || []).filter(event =>
-        event.Status === 'Published' &&
-        (!event.Approval_Status || event.Approval_Status === 'Approved')
-      );
-      const eventOptions = publishedEvents.map(event => {
-        const church = (DATA.Churches || []).find(item => item.Church_ID === event.Church_ID);
-        const dateLabel = event.Start_At ? ' · ' + String(event.Start_At).slice(0,10) : '';
-        const churchLabel = church ? ' · ' + church.Church_Name : '';
-        return {value:event.Event_ID, label:event.Event_Title + churchLabel + dateLabel};
-      });
-
       title = 'Open attendance session';
-      hint = 'Start a Sunday worship attendance session or select a published event created by your church Events Admin.';
-      fieldsHtml = selectField('churchId', 'Church', churches) +
-        selectField('sessionType', 'Attendance type', [
-          {value:'Service',label:'Sunday worship service'},
-          {value:'Event',label:'Published church event'},
-          {value:'Other',label:'Other service or group'}
-        ]) +
-        selectField('eventId', 'Published event', eventOptions, false) +
-        field('name', 'Service name', 'text', false) +
-        field('sessionDate', 'Attendance date', 'date');
+      hint = 'Open one service, event, group or date for attendance marking.';
+      fieldsHtml = selectField('churchId', 'Church', churches) + field('name', 'Service or event name') +
+        selectField('sessionType', 'Session type', ['Service','Event','Group','Other'].map(value => ({value, label:value}))) +
+        field('sessionDate', 'Session date', 'date');
     }
 
     if (!title) {
@@ -868,64 +642,6 @@
     $('modalBackdrop').classList.add('show');
 
     const entryForm = $('entryForm');
-
-    if (action === 'seedSampleMembers') {
-      entryForm.elements.count.value = '8';
-    }
-
-    if (action === 'openAttendanceSession') {
-      const churchControl = entryForm.elements.churchId;
-      const typeControl = entryForm.elements.sessionType;
-      const eventControl = entryForm.elements.eventId;
-      const nameControl = entryForm.elements.name;
-      const dateControl = entryForm.elements.sessionDate;
-      const eventField = eventControl.closest('.field');
-
-      function refreshAttendanceForm() {
-        const isEvent = typeControl.value === 'Event';
-        eventField.classList.toggle('hidden', !isEvent);
-        eventControl.required = isEvent;
-        nameControl.required = !isEvent;
-        nameControl.readOnly = isEvent;
-
-        Array.from(eventControl.options).forEach(option => {
-          if (!option.value) return;
-          const event = (DATA.Events || []).find(item => item.Event_ID === option.value);
-          option.hidden = Boolean(event && churchControl.value && event.Church_ID !== churchControl.value);
-        });
-
-        const chosenEvent = (DATA.Events || []).find(item => item.Event_ID === eventControl.value);
-        if (isEvent && chosenEvent && churchControl.value && chosenEvent.Church_ID !== churchControl.value) {
-          eventControl.value = '';
-          nameControl.value = '';
-        }
-
-        if (!isEvent) {
-          nameControl.value = typeControl.value === 'Service'
-            ? 'Sunday Worship Service'
-            : (nameControl.value === 'Sunday Worship Service' ? '' : nameControl.value);
-        }
-      }
-
-      typeControl.value = preset.sessionType || (preset.mode === 'Event' ? 'Event' : 'Service');
-      nameControl.value = preset.name || (typeControl.value === 'Service' ? 'Sunday Worship Service' : '');
-      dateControl.value = preset.sessionDate || (typeControl.value === 'Service' ? nextSundayDate() : localTodayDate());
-
-      typeControl.addEventListener('change', refreshAttendanceForm);
-      churchControl.addEventListener('change', refreshAttendanceForm);
-      eventControl.addEventListener('change', () => {
-        const event = (DATA.Events || []).find(item => item.Event_ID === eventControl.value);
-        if (!event) return;
-        churchControl.value = event.Church_ID;
-        nameControl.value = event.Event_Title || '';
-        if (event.Start_At) dateControl.value = String(event.Start_At).slice(0,10);
-        refreshAttendanceForm();
-      });
-
-      if (preset.eventId) eventControl.value = preset.eventId;
-      refreshAttendanceForm();
-    }
-
     let pendingPayload = null;
     let readyToSave = false;
     const submit = entryForm.querySelector('[type="submit"]');
@@ -961,14 +677,6 @@
         if (!result || result.ok !== true) {
           throw new Error('The server did not confirm that the record was saved. Check Apps Script Executions before trying again.');
         }
-        if (action === 'seedSampleMembers') {
-          closeModal();
-          showToast('Added ' + result.created + ' sample members to ' +
-            result.churchName + '. Already present: ' + result.skipped + '.');
-          boot();
-          return;
-        }
-
         const reference = result.id ? ' Reference: ' + result.id : '';
         const statusText = result.status ? ' · Status: ' + result.status : '';
         closeModal();
@@ -985,37 +693,6 @@
     });
   }
 
-  function updateAttendanceCounts() {
-    const form = $('attendanceForm');
-    const summary = $('attendanceCounts');
-    if (!form || !summary) return;
-    const counts = {Present:0, Absent:0, Late:0, Excused:0};
-    Array.from(form.querySelectorAll('select[name^="status_"]')).forEach(select => {
-      if (counts[select.value] !== undefined) counts[select.value]++;
-    });
-    summary.textContent = 'Present: ' + counts.Present + ' · Absent: ' +
-      counts.Absent + ' · Late: ' + counts.Late + ' · Excused: ' + counts.Excused;
-  }
-
-  function setAttendanceAll(status) {
-    const form = $('attendanceForm');
-    if (!form) return;
-    Array.from(form.querySelectorAll('select[name^="status_"]')).forEach(select => {
-      select.value = status;
-    });
-    updateAttendanceCounts();
-  }
-
-  function filterAttendanceRoster() {
-    const input = $('attendanceSearch');
-    const form = $('attendanceForm');
-    if (!input || !form) return;
-    const query = input.value.toLowerCase();
-    form.querySelectorAll('tbody tr[data-member-search]').forEach(row => {
-      row.style.display = row.getAttribute('data-member-search').includes(query) ? '' : 'none';
-    });
-  }
-
   function markAttendance(sessionId) {
     const session = DATA.Attendance_Sessions.find(item => item.Session_ID === sessionId);
     if (!session) return;
@@ -1029,34 +706,18 @@
     }
 
     const reasons = ['Sick', 'Travel', 'Work', 'Family matter', 'Emergency', 'School/Exam', 'Transport', 'Other', 'Not provided'];
-    const existingByMember = new Map(
-      (DATA.Attendance_Records || [])
-        .filter(record => record.Session_ID === sessionId)
-        .map(record => [record.Member_ID, record])
-    );
-    const rows = roster.map(member => {
-      const prior = existingByMember.get(member.Member_ID);
-      const currentStatus = prior ? prior.Attendance_Status : 'Present';
-      return '<tr data-member-search="' + esc(member.Full_Name + ' ' + member.Member_ID).toLowerCase() + '">' +
-        '<td><b>' + esc(member.Full_Name) + '</b><div class="muted">' + esc(member.Member_ID) + '</div></td>' +
-        '<td><select name="status_' + esc(member.Member_ID) + '" onchange="updateAttendanceCounts()">' +
-        ['Present','Absent','Late','Excused'].map(status => '<option' + (status === currentStatus ? ' selected' : '') + '>' + status + '</option>').join('') +
-        '</select></td>' +
-        '<td><select name="reason_' + esc(member.Member_ID) + '"><option value="Not provided">Not provided</option>' +
-        reasons.filter(reason => reason !== 'Not provided').map(reason => '<option' + (prior && prior.Absence_Reason === reason ? ' selected' : '') + '>' + esc(reason) + '</option>').join('') + '</select></td></tr>';
-    }).join('');
+    const rows = roster.map(member =>
+      '<tr><td><b>' + esc(member.Full_Name) + '</b><div class="muted">' + esc(member.Member_ID) + '</div></td>' +
+      '<td><select name="status_' + esc(member.Member_ID) + '"><option>Present</option><option>Absent</option><option>Late</option><option>Excused</option></select></td>' +
+      '<td><select name="reason_' + esc(member.Member_ID) + '"><option value="Not provided">Not provided</option>' +
+      reasons.filter(reason => reason !== 'Not provided').map(reason => '<option>' + esc(reason) + '</option>').join('') + '</select></td></tr>'
+    ).join('');
 
-    $('modalBody').innerHTML = '<h3>Mark attendance</h3><p class="hint">' + esc(session.Service_or_Event) + ' · ' + esc(session.Session_Date) + ' · ' + esc(roster.length) + ' active church members. Existing marks are preloaded.</p>' +
-      '<div class="tools" style="margin-bottom:12px">' +
-      '<input class="search" id="attendanceSearch" placeholder="Search members…" oninput="filterAttendanceRoster()">' +
-      '<button type="button" class="btn small" onclick="setAttendanceAll(\'Present\')">All present</button>' +
-      '<button type="button" class="btn small" onclick="setAttendanceAll(\'Absent\')">All absent</button>' +
-      '</div><div id="attendanceCounts" class="notice">Present: 0 · Absent: 0 · Late: 0 · Excused: 0</div>' +
+    $('modalBody').innerHTML = '<h3>Mark attendance</h3><p class="hint">' + esc(session.Service_or_Event) + ' · ' + esc(session.Session_Date) + ' · Mark everyone Present, then change exceptions.</p>' +
       '<form id="attendanceForm"><div class="table-wrap"><table style="min-width:550px"><thead><tr><th>Member</th><th>Status</th><th>Absence reason</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '<div class="field full" style="margin-top:12px"><label>Correction reason (use when changing an earlier entry)</label><input name="correctionReason" placeholder="Reason for correction, if applicable"></div>' +
       '<div class="modal-actions"><button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" type="submit">Save attendance</button></div></form>';
     $('modalBackdrop').classList.add('show');
-    updateAttendanceCounts();
 
     $('attendanceForm').addEventListener('submit', async event => {
       event.preventDefault();
@@ -1118,7 +779,7 @@
     if (event.target === $('modalBackdrop')) closeModal();
   });
 
-  // Request authenticated bootstrap data from the Apps Script parent.
+  // Start the secure parent-bridge handshake. The ID token remains in the Apps Script bridge.
   boot();
 </script>
 </body>
