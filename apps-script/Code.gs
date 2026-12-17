@@ -17,7 +17,7 @@
  * - The token is not placed in the URL fragment or query string.
  */
 
-const DB_ID = '1TUxbcFAeRccCLh4-xlMy5rEVtokf_KZZ4GJMn6UZ4aI';
+const DB_ID = 'REPLACE_WITH_TEST_SPREADSHEET_ID'; // Never point this development branch at the live database.
 const APP_NAME = 'Zion Multi-Church Admin';
 const CACHE_SECONDS = 15;
 const CACHE_PREFIX = 'ZION_ADMIN_TABLE_V2_';
