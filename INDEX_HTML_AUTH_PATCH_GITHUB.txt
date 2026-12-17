@@ -1,18 +1,22 @@
-ZION ADMIN — GITHUB PAGES AUTH HANDOFF PATCH
-Use this patch only in the SECONDARY Zion Admin Apps Script project's Index.html.
-Do not edit the primary Zion Exams project. Back up the secondary Index.html before editing.
+ZION ADMIN — FINAL GITHUB PAGES → APPS SCRIPT HANDOFF PATCH
+Apply this only to the SECONDARY Zion Admin Apps Script project's Index.html.
+Do NOT change Code.gs, the spreadsheet, or the primary Zion Exams project.
+Make a local backup of this secondary Index.html first.
 
-A. REMOVE the GIS script tag:
+WHY THE PAGE IS STUCK
+Your current Index.html still starts the old Google Identity Services sign-in flow. The GitHub sign-in page redirects back with #id_token=..., but the current Index.html does not read that fragment. Therefore it remains on "Loading secure workspace…".
+
+1) REMOVE the old Google Identity Services script tag from the HTML:
 <script src="https://accounts.google.com/gsi/client"></script>
 
-B. Replace this declaration:
+2) Replace this JavaScript declaration:
 let DATA=null, ACTIVE='Dashboard', ID_TOKEN=null, CLIENT_ID='', GIS_READY=true;
 
 with:
 let DATA=null, ACTIVE='Dashboard', ID_TOKEN=null;
 const SIGNIN_URL='https://ziongospelministriesnyp.github.io/zion-admin-signin/';
 
-C. Replace showError(), startAuth(), tryRenderSignIn(), and handleCredentialResponse() with:
+3) In the script, REPLACE the existing functions showError(), startAuth(), tryRenderSignIn(), and handleCredentialResponse() with the code below. (Delete the old versions completely.)
 
 function showError(msg){
   $('loading').classList.add('hidden');
@@ -25,20 +29,24 @@ function showError(msg){
 }
 
 function startAuth(){
+  $('loading').classList.remove('hidden');
+  $('denied').classList.add('hidden');
+  $('workspace').classList.add('hidden');
+
   google.script.url.getLocation(function(location){
-    const rawHash=String(location && location.hash || '').replace(/^#/,'');
-    const params=new URLSearchParams(rawHash);
+    const rawHash=String(location && location.hash || '');
+    const params=new URLSearchParams(rawHash.replace(/^#/, ''));
     const token=params.get('id_token');
+
     if(token){
       ID_TOKEN=token;
-      try { google.script.history.replace({}, {}, ''); } catch(e) {}
-      $('denied').classList.add('hidden');
-      $('loading').classList.remove('hidden');
+      // Remove the short-lived token from the visible browser URL/history after reading it.
+      try { google.script.history.replace({}, null, ''); } catch(e) {}
       boot();
       return;
     }
+
     $('loading').classList.add('hidden');
-    $('workspace').classList.add('hidden');
     $('denied').classList.remove('hidden');
     $('authTitle').textContent='Zion Admin sign in';
     $('deniedText').textContent='Continue through the Zion Google sign-in page.';
@@ -47,19 +55,22 @@ function startAuth(){
   });
 }
 
-D. KEEP your existing boot() function exactly as it is:
-function boot(){
-  if(!ID_TOKEN){startAuth();return;}
-  google.script.run
-    .withSuccessHandler(data=>{DATA=data;renderShell();})
-    .withFailureHandler(e=>showError(e.message||String(e)))
-    .getAdminBootstrap(ID_TOKEN);
-}
+4) KEEP your existing boot() function exactly as it appears in your current Index.html:
+function boot(){if(!ID_TOKEN){startAuth();return;}google.script.run.withSuccessHandler(data=>{DATA=data;renderShell();}).withFailureHandler(e=>showError(e.message||String(e))).getAdminBootstrap(ID_TOKEN);}
 
-E. Keep the existing final call:
+5) Keep the final line:
 startAuth();
 
-F. Save, then Deploy → Manage deployments → Edit → New version → Deploy.
-Do not paste this patch into Code.gs.
+6) Save Index.html. Then Apps Script → Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy. Keep the existing deployment URL.
 
-Important: the Google Cloud OAuth client must allow the actual GitHub Pages origin. GitHub's shared github.io domain may be disallowed by Google's domain-ownership policy; test before relying on this for production.
+7) Open the secondary Apps Script /exec URL, press Ctrl+Shift+R, and sign in from the GitHub Pages sign-in page.
+
+EXPECTED DIAGNOSTIC
+After this patch, an Apps Script execution named getAdminBootstrap should appear.
+- If it succeeds, the dashboard should load.
+- If it fails, the page should show the exact backend error instead of spinning forever. Send that error text.
+
+NOTES
+- google.script.url.getLocation() officially exposes the current Apps Script web app URL fragment as location.hash.
+- google.script.history.replace({}, null, '') clears the fragment after the token is read.
+- Never paste this patch into Code.gs.
