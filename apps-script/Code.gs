@@ -21,6 +21,8 @@ const DB_ID = '1TUxbcFAeRccCLh4-xlMy5rEVtokf_KZZ4GJMn6UZ4aI'; // Owner-authorize
 const APP_NAME = 'Zion Multi-Church Admin';
 const CACHE_SECONDS = 15;
 const CACHE_PREFIX = 'ZION_ADMIN_TABLE_V2_';
+const DEFAULT_SUNDAY_YEAR = 2027;
+const DEFAULT_SUNDAY_SESSION_NAME = 'Sunday Worship Service';
 
 const TABLES = {
   Platform_Config: ['Setting_Key','Setting_Value','Description','Updated_At','Updated_By'],
@@ -333,12 +335,182 @@ function getPublicConfig() {
 }
 
 
+
+/* =========================================================
+   DEFAULT SUNDAY ATTENDANCE SCHEDULE — 2027
+========================================================= */
+
+function sundayDatesForYear_(year) {
+  const date = new Date(Date.UTC(year, 0, 1));
+  date.setUTCDate(date.getUTCDate() + ((7 - date.getUTCDay()) % 7));
+
+  const dates = [];
+  while (date.getUTCFullYear() === year) {
+    dates.push(date.toISOString().slice(0, 10));
+    date.setUTCDate(date.getUTCDate() + 7);
+  }
+  return dates;
+}
+
+/**
+ * Creates one default Sunday worship session for every Sunday in 2027.
+ * Existing Service sessions on the same church/date are preserved.
+ * Callers must already hold the script write lock.
+ */
+function ensureDefaultSundaySessionsForChurches_(churches, actor) {
+  const activeChurches = (churches || []).filter(church =>
+    church && church.Status !== 'Inactive' && church.Church_ID
+  );
+  if (!activeChurches.length) return 0;
+
+  const sundayDates = sundayDatesForYear_(DEFAULT_SUNDAY_YEAR);
+  const today = today_();
+  const existingKeys = new Set(
+    readTable_('Attendance_Sessions')
+      .filter(session => String(session.Session_Type || '') === 'Service')
+      .map(session =>
+        String(session.Church_ID) + '|' +
+        String(session.Session_Date || '').slice(0, 10)
+      )
+  );
+
+  const createdRows = [];
+  const createdByChurch = new Map();
+  const createdAt = now_();
+
+  activeChurches.forEach(church => {
+    const churchId = String(church.Church_ID);
+    let count = 0;
+
+    sundayDates.forEach(sessionDate => {
+      const key = churchId + '|' + sessionDate;
+      if (existingKeys.has(key)) return;
+
+      const isDue = sessionDate <= today;
+      createdRows.push({
+        Session_ID: uid_('SES'),
+        Church_ID: churchId,
+        Service_or_Event: DEFAULT_SUNDAY_SESSION_NAME,
+        Session_Type: 'Service',
+        Session_Date: sessionDate,
+        Opened_By: isDue ? actor.email : '',
+        Opened_At: isDue ? createdAt : '',
+        Closed_By: '',
+        Closed_At: '',
+        Status: isDue ? 'Open' : 'Scheduled'
+      });
+
+      existingKeys.add(key);
+      count++;
+    });
+
+    if (count) createdByChurch.set(churchId, count);
+  });
+
+  if (!createdRows.length) return 0;
+
+  appendRecords_('Attendance_Sessions', createdRows);
+
+  createdByChurch.forEach((count, churchId) => {
+    audit_(
+      actor,
+      'GENERATE_DEFAULT_SUNDAY_SESSIONS',
+      'Attendance_Sessions',
+      String(DEFAULT_SUNDAY_YEAR),
+      '',
+      {
+        year: DEFAULT_SUNDAY_YEAR,
+        created: count,
+        sessionName: DEFAULT_SUNDAY_SESSION_NAME
+      },
+      churchId
+    );
+  });
+
+  return createdRows.length;
+}
+
+/**
+ * Activates scheduled default Sunday sessions on or after their date.
+ * Small Admins can activate only churches with an Attendance assignment.
+ */
+function activateDueSundaySessions_(churchIds, actor) {
+  const allowedIds = churchIds
+    ? new Set(churchIds.map(String))
+    : null;
+  const today = today_();
+  const rows = readTable_('Attendance_Sessions');
+  const activatedByChurch = new Map();
+
+  rows.forEach(session => {
+    if (session.Status !== 'Scheduled' ||
+        session.Session_Type !== 'Service' ||
+        session.Service_or_Event !== DEFAULT_SUNDAY_SESSION_NAME) return;
+
+    const churchId = String(session.Church_ID || '');
+    if (allowedIds && !allowedIds.has(churchId)) return;
+
+    const sessionDate = String(session.Session_Date || '').slice(0, 10);
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(sessionDate) ||
+        sessionDate > today) return;
+
+    const updated = Object.assign({}, session, {
+      Status: 'Open',
+      Opened_By: actor.email,
+      Opened_At: now_()
+    });
+    updateRecord_('Attendance_Sessions', 'Session_ID', session.Session_ID, updated);
+    activatedByChurch.set(churchId, (activatedByChurch.get(churchId) || 0) + 1);
+  });
+
+  activatedByChurch.forEach((count, churchId) => {
+    audit_(
+      actor,
+      'ACTIVATE_DEFAULT_SUNDAY_SESSIONS',
+      'Attendance_Sessions',
+      String(DEFAULT_SUNDAY_YEAR),
+      {status:'Scheduled'},
+      {status:'Open', activated:count},
+      churchId
+    );
+  });
+
+  return [...activatedByChurch.values()].reduce((total, count) => total + count, 0);
+}
+
+/**
+ * Runs on bootstrap. Main Admin prepares every active church; Small Admins
+ * prepare only churches for which they have an Attendance assignment.
+ */
+function prepareDefaultSundayAttendance_(actor) {
+  const attendanceChurchIds = actor.isMain
+    ? null
+    : [...new Set((actor.assignmentScopes || [])
+        .filter(scope => scope.functionName === 'Attendance')
+        .map(scope => String(scope.churchId)))];
+
+  if (!actor.isMain && !attendanceChurchIds.length) return {created:0, activated:0};
+
+  return withWriteLock_('PREPARE_DEFAULT_SUNDAY_ATTENDANCE', function() {
+    const allowed = attendanceChurchIds ? new Set(attendanceChurchIds) : null;
+    const churches = readTable_('Churches').filter(church =>
+      church.Status !== 'Inactive' &&
+      (!allowed || allowed.has(String(church.Church_ID)))
+    );
+
+    const created = ensureDefaultSundaySessionsForChurches_(churches, actor);
+    const activated = activateDueSundaySessions_(attendanceChurchIds, actor);
+    return {created:created, activated:activated};
+  });
+}
+
 /* =========================================================
    ROLE-BASED DASHBOARD DATA
 ========================================================= */
 
 function getAdminBootstrap(idToken) {
   const actor = requireActor_(idToken);
+  prepareDefaultSundayAttendance_(actor);
   const isMain = actor.isMain;
   const scopes = actor.assignmentScopes || [];
 
@@ -497,6 +669,7 @@ function createChurchUnlocked_(p, confirmed, idToken) {
 
   appendRecord_('Churches', row);
   audit_(actor, 'CREATE_CHURCH', 'Churches', id, '', row, id);
+  ensureDefaultSundaySessionsForChurches_([row], actor);
 
   return {ok:true, id:id};
 }
