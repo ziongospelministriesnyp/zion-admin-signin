@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Zion Multi-Church Admin — Sign in</title>
+  <style>
+    :root{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#172238;background:#f2f5fa}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px}
+    main{width:min(490px,100%);background:#fff;border:1px solid #dbe1e8;border-radius:20px;padding:30px;box-shadow:0 12px 34px rgba(26,43,66,.07);text-align:center}
+    .mark{height:48px;width:48px;display:grid;place-items:center;margin:0 auto 14px;border-radius:14px;background:linear-gradient(145deg,#137d70,#173e59);color:#fff;font-weight:900;font-size:22px}
+    h1{font-size:22px;margin:0 0 8px}p{color:#687386;line-height:1.5}.signin{display:flex;justify-content:center;min-height:46px;margin-top:22px}
+    #status{font-size:13px;margin-top:16px}.error{color:#a52e39}.small{font-size:12px;margin-top:22px}
+  </style>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <main>
+    <div class="mark">Z</div>
+    <h1>Zion Multi-Church Admin</h1>
+    <p>Sign in with the Google account authorized by your Main Admin. Your Zion Admin backend verifies your identity and church permissions before loading private records.</p>
+    <div class="signin" id="googleButton"></div>
+    <p id="status" role="status">Checking sign-in configuration…</p>
+    <p class="small">Only appointed administrators can access private church records. Never share your sign-in token.</p>
+  </main>
+<script>
+  // OAuth Client ID is a public identifier, not a client secret.
+  const GOOGLE_CLIENT_ID = '422559869864-08214t6eartu0rra2ulmasgqjeot0i9g.apps.googleusercontent.com';
+
+  // IMPORTANT: replace this with the SECONDARY Zion Admin Apps Script URL ending in /exec.
+  // Never use the primary Zion Exams deployment URL.
+  const APPS_SCRIPT_EXEC_URL = 'PASTE_SECONDARY_ZION_ADMIN_WEB_APP_URL_HERE';
+
+  function showStatus(message, isError) {
+    const el = document.getElementById('status');
+    el.textContent = message;
+    el.className = isError ? 'error' : '';
+  }
+
+  function isValidSecondaryWebAppUrl(value) {
+    try {
+      const u = new URL(value);
+      return u.origin === 'https://script.google.com' &&
+        /^\/macros\/s\/[^/]+\/exec$/.test(u.pathname) &&
+        !u.search && !u.hash;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function handleGoogleCredential(response) {
+    if (!response || !response.credential) {
+      showStatus('Google did not return a sign-in credential. Please try again.', true);
+      return;
+    }
+    if (!isValidSecondaryWebAppUrl(APPS_SCRIPT_EXEC_URL)) {
+      showStatus('Setup incomplete: the secondary Zion Admin /exec URL is not configured.', true);
+      return;
+    }
+    // Put the short-lived ID token in the URL fragment. URL fragments are not sent in the HTTP request.
+    const destination = APPS_SCRIPT_EXEC_URL + '#id_token=' + encodeURIComponent(response.credential);
+    window.location.replace(destination);
+  }
+
+  function initializeGoogleSignIn() {
+    if (!isValidSecondaryWebAppUrl(APPS_SCRIPT_EXEC_URL)) {
+      showStatus('Setup required: configure the secondary Zion Admin Web App URL before publishing sign-in.', true);
+      return;
+    }
+    if (!window.google || !google.accounts || !google.accounts.id) {
+      showStatus('Google Sign-In could not load. Check your connection and reload.', true);
+      return;
+    }
+    google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleGoogleCredential,
+      auto_select: false,
+      cancel_on_tap_outside: true
+    });
+    google.accounts.id.renderButton(document.getElementById('googleButton'), {
+      theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', width: 280
+    });
+    showStatus('Ready. Continue with your authorized Google account.', false);
+  }
+  window.addEventListener('load', initializeGoogleSignIn);
+</script>
+</body>
+</html>
