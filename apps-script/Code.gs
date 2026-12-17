@@ -451,7 +451,7 @@ function activateDueSundaySessions_(churchIds, actor) {
     if (allowedIds && !allowedIds.has(churchId)) return;
 
     const sessionDate = String(session.Session_Date || '').slice(0, 10);
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(sessionDate) ||
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate) ||
         sessionDate > today) return;
 
     const updated = Object.assign({}, session, {
