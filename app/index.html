@@ -409,7 +409,8 @@
     if (isMain || actor.functions.includes('Attendance')) nav.push(['Attendance', '✓']);
     if (isMain || actor.functions.includes('Quotes')) nav.push(['Quotes', '✦']);
     if (isMain || actor.functions.includes('Events')) nav.push(['Events', '▣']);
-    if (isMain) nav.push(['Announcements', '✉'], ['Approvals', '◷'], ['Audit log', '≡'], ['Reports & Insights', '▤']);
+    if (isMain || actor.functions.includes('Events')) nav.push(['Event registrations', '☷']);
+    if (isMain) nav.push(['Announcements', '✉'], ['Approvals', '◷'], ['Audit log', '≡'], ['Reports & Insights', '▤'], ['System diagnostics', '⚙']);
 
     $('sidebar').innerHTML = '<div class="nav-label">WORKSPACE</div>' + nav.map(([name, icon]) =>
       '<button class="nav ' + (ACTIVE === name ? 'active' : '') + '" onclick="navigate(\'' + name + '\')"><span class="ico">' + icon + '</span>' + esc(name) + '</button>'
@@ -434,10 +435,8 @@
       return;
     }
 
-    if (ACTIVE === 'Reports & Insights') {
-      reportsPage();
-      return;
-    }
+    if (ACTIVE === 'Reports & Insights') { reportsPage(); return; }
+    if (ACTIVE === 'System diagnostics') { diagnosticsPage(); return; }
 
     const config = {
       'Churches': ['Churches', 'Church_Name,Branch_Name,City,State,Country,Status', 'Create church', 'createChurch'],
@@ -446,6 +445,7 @@
       'Attendance': ['Attendance_Sessions', 'Service_or_Event,Session_Type,Session_Date,Status', 'Open attendance', 'openAttendanceSession'],
       'Quotes': ['Quotes', 'Quote_Text,Reference_or_Author,Theme,Language,Publish_Date,Status', 'Create quote', 'createQuote'],
       'Events': ['Events', 'Event_Title,Start_At,End_At,Venue,Audience,Status', 'Create event', 'createEvent'],
+      'Event registrations': ['Event_Registrations', 'Event_ID,Member_ID,RSVP_Status,Check_In_Status,Registered_At', DATA.actor.role === 'MAIN_ADMIN' ? 'Register member' : '', DATA.actor.role === 'MAIN_ADMIN' ? 'registerEventMember' : ''],
       'Announcements': ['Announcements', 'Title,Message,Audience,Scheduled_At,Status', 'Create announcement draft', 'createAnnouncement'],
       'Approvals': ['Approvals', 'Item_Type,Item_ID,Church_ID,Submitted_By,Submitted_At,Decision', '', ''],
       'Audit log': ['Audit_Log', 'Timestamp,Actor_Email,Actor_Role,Action,Entity_Type,Entity_ID,Church_ID', '', '']
@@ -626,7 +626,7 @@
     let extraHeader = '';
     if (ACTIVE === 'Approvals') extraHeader = '<th>Review</th>';
     if (ACTIVE === 'Attendance') extraHeader = '<th>Attendance</th>';
-    if (ACTIVE === 'Small admins') extraHeader = '<th>Action</th>';
+    if (['Churches','Members','Small admins','Quotes','Events','Event registrations','Announcements'].includes(ACTIVE)) extraHeader = '<th>Actions</th>';
 
     const headings = columns.map(column => '<th>' + esc(columnLabel_(column)) + '</th>').join('');
     const body = rows.map(row => {
@@ -637,6 +637,7 @@
         let value = row[column];
         if (column === 'Church_ID') value = row.Church_Name || churchDisplayName_(row.Church_ID);
         if (column === 'Member_ID') value = row.Member_Name || memberDisplayName_(row.Member_ID);
+        if (column === 'Event_ID') value = row.Event_Title || eventDisplayName_(row.Event_ID);
         if (column === 'Ministry_ID') value = row.Ministry_Name || value;
         return '<td>' + esc(fmt(value)) + '</td>';
       }).join('');
@@ -653,9 +654,26 @@
           : 'Closed') + '</td>';
       }
       if (ACTIVE === 'Small admins') {
-        extraCell = '<td>' + (row.Status === 'Active'
-          ? '<button class="btn small danger" onclick="revokeSmallAdmin(\'' + esc(row.Assignment_ID) + '\')">Revoke</button>'
-          : esc(row.Status || 'Inactive')) + '</td>';
+        extraCell = '<td class="admin-actions"><button class="btn small" onclick="openEditForm(&quot;Small admins&quot;,&quot;' + esc(row.Assignment_ID) + '&quot;)">Edit</button>' +
+          (row.Status === 'Active' ? '<button class="btn small danger" onclick="revokeSmallAdmin(&quot;' + esc(row.Assignment_ID) + '&quot;)">Revoke</button>' : '<span class="muted">' + esc(row.Status || 'Inactive') + '</span>') + '</td>';
+      }
+      if (ACTIVE === 'Churches' && DATA.actor.role === 'MAIN_ADMIN') {
+        extraCell = '<td class="admin-actions"><button class="btn small" onclick="openEditForm(&quot;Churches&quot;,&quot;' + esc(row.Church_ID) + '&quot;)">Edit</button><button class="btn small" onclick="setRecordStatus(&quot;Churches&quot;,&quot;' + esc(row.Church_ID) + '&quot;,&quot;' + (row.Status === 'Active' ? 'Inactive' : 'Active') + '&quot;)">' + (row.Status === 'Active' ? 'Deactivate' : 'Activate') + '</button></td>';
+      }
+      if (ACTIVE === 'Members' && DATA.actor.role === 'MAIN_ADMIN') {
+        extraCell = '<td class="admin-actions"><button class="btn small" onclick="openEditForm(&quot;Members&quot;,&quot;' + esc(row.Member_ID) + '&quot;)">Edit</button><button class="btn small" onclick="setRecordStatus(&quot;Members&quot;,&quot;' + esc(row.Member_ID) + '&quot;,&quot;' + (row.Status === 'Active' ? 'Inactive' : 'Active') + '&quot;)">' + (row.Status === 'Active' ? 'Deactivate' : 'Activate') + '</button></td>';
+      }
+      if (ACTIVE === 'Quotes' && DATA.actor.role === 'MAIN_ADMIN') {
+        extraCell = '<td class="admin-actions">' + (row.Status === 'Pending' ? '<span class="muted">Review first</span>' : '<button class="btn small" onclick="openEditForm(&quot;Quotes&quot;,&quot;' + esc(row.Quote_ID) + '&quot;)">Edit</button><button class="btn small" onclick="setRecordStatus(&quot;Quotes&quot;,&quot;' + esc(row.Quote_ID) + '&quot;,&quot;' + (row.Status === 'Archived' ? 'Published' : 'Archived') + '&quot;)">' + (row.Status === 'Archived' ? 'Publish' : 'Archive') + '</button>') + '</td>';
+      }
+      if (ACTIVE === 'Events' && DATA.actor.role === 'MAIN_ADMIN') {
+        extraCell = '<td class="admin-actions">' + (row.Status === 'Pending' || row.Approval_Status === 'Pending' ? '<span class="muted">Review first</span>' : '<button class="btn small" onclick="openEditForm(&quot;Events&quot;,&quot;' + esc(row.Event_ID) + '&quot;)">Edit</button><button class="btn small" onclick="setRecordStatus(&quot;Events&quot;,&quot;' + esc(row.Event_ID) + '&quot;,&quot;' + (row.Status === 'Archived' || row.Status === 'Cancelled' ? 'Published' : 'Archived') + '&quot;)">' + (row.Status === 'Archived' || row.Status === 'Cancelled' ? 'Publish' : 'Archive') + '</button>') + '</td>';
+      }
+      if (ACTIVE === 'Announcements' && DATA.actor.role === 'MAIN_ADMIN') {
+        extraCell = '<td class="admin-actions">' + (row.Sent_At || row.Status === 'Sent' ? '<span class="muted">Sent</span>' : '<button class="btn small" onclick="openEditForm(&quot;Announcements&quot;,&quot;' + esc(row.Announcement_ID) + '&quot;)">Edit</button><button class="btn small" onclick="setRecordStatus(&quot;Announcements&quot;,&quot;' + esc(row.Announcement_ID) + '&quot;,&quot;' + (row.Status === 'Archived' ? 'Draft' : 'Archived') + '&quot;)">' + (row.Status === 'Archived' ? 'Restore' : 'Archive') + '</button>') + '</td>';
+      }
+      if (ACTIVE === 'Event registrations') {
+        extraCell = '<td class="admin-actions">' + (row.Check_In_Status === 'Checked in' ? '<span class="status Present">Checked in</span>' : '<button class="btn small primary" onclick="checkInRegistration(&quot;' + esc(row.Registration_ID) + '&quot;)">Check in</button>') + (row.RSVP_Status !== 'Cancelled' ? '<button class="btn small" onclick="changeRegistrationStatus(&quot;' + esc(row.Registration_ID) + '&quot;,&quot;Cancelled&quot;)">Cancel</button>' : '<span class="muted">Cancelled</span>') + '</td>';
       }
       return '<tr>' + cells + extraCell + '</tr>';
     }).join('');
@@ -674,6 +692,7 @@
       'Attendance': ['Attendance_Sessions', 'Service_or_Event,Session_Type,Session_Date,Status'],
       'Quotes': ['Quotes', 'Quote_Text,Reference_or_Author,Theme,Language,Publish_Date,Status'],
       'Events': ['Events', 'Event_Title,Start_At,End_At,Venue,Audience,Status'],
+      'Event registrations': ['Event_Registrations', 'Event_ID,Member_ID,RSVP_Status,Check_In_Status,Registered_At'],
       'Announcements': ['Announcements', 'Title,Message,Audience,Scheduled_At,Status'],
       'Approvals': ['Approvals', 'Item_Type,Item_ID,Church_ID,Submitted_By,Submitted_At,Decision'],
       'Audit log': ['Audit_Log', 'Timestamp,Actor_Email,Actor_Role,Action,Entity_Type,Entity_ID,Church_ID']
@@ -749,7 +768,7 @@
       Actor_Email:'Administrator', Timestamp:'Recorded at',
       Attendance_Status:'Attendance', Membership_Status:'Membership',
       Registration_Status:'Registration', Approval_Status:'Approval',
-      Member_Name:'Member', Church_Name:'Church'
+      Member_Name:'Member', Church_Name:'Church', Event_ID:'Event', Event_Title:'Event', RSVP_Status:'Registration', Check_In_Status:'Check-in', Registered_At:'Registered at', Total_Sessions:'Sessions', Open_Sessions:'Open sessions'
     };
     return labels[column] || column.replaceAll('_', ' ');
   }
@@ -843,6 +862,42 @@
       '<p class="report-note">Attendance totals are based on saved marks. Empty sessions do not contribute to Present/Absent/Late/Excused counts.</p></div>';
   }
 
+  function eventDisplayName_(id){const e=(DATA.Events||[]).find(x=>String(x.Event_ID)===String(id));return e?e.Event_Title:(id||'—');}
+  function statusCall_(s){return {Churches:'setChurchStatus',Members:'setMemberStatus',Quotes:'setQuoteStatus',Events:'setEventStatus',Announcements:'setAnnouncementStatus'}[s];}
+  async function setRecordStatus(section,id,status){
+    const action=statusCall_(section),keys={Churches:'churchId',Members:'memberId',Quotes:'quoteId',Events:'eventId',Announcements:'announcementId'};
+    if(!action||!confirm('Change this '+section.toLowerCase()+' record to '+status+'?'))return;
+    try{const r=await call(action,{[keys[section]]:id,status});if(!r||r.ok!==true)throw new Error('Server did not confirm the change.');showToast('Status updated.');boot();}catch(e){alert(e.message||String(e));}
+  }
+  function checkInRegistration(id){if(!confirm('Confirm event check-in?'))return;call('checkInEventRegistration',{registrationId:id}).then(r=>{if(!r||!r.ok)throw new Error('Server did not confirm check-in.');showToast('Checked in.');boot();}).catch(e=>alert(e.message||String(e)));}
+  function changeRegistrationStatus(id,status){if(!confirm('Change registration status to '+status+'?'))return;call('setEventRegistrationStatus',{registrationId:id,status}).then(r=>{if(!r||!r.ok)throw new Error('Server did not confirm update.');showToast('Registration updated.');boot();}).catch(e=>alert(e.message||String(e)));}
+  function editValue(row,key){return row[key]===undefined||row[key]===null?'':String(row[key]);}
+  function editInput(n,l,t,v){return '<div class="field"><label>'+esc(l)+'</label><input name="'+esc(n)+'" type="'+esc(t||'text')+'" value="'+esc(v)+'"></div>';}
+  function editArea(n,l,v){return '<div class="field full"><label>'+esc(l)+'</label><textarea name="'+esc(n)+'">'+esc(v)+'</textarea></div>';}
+  function editSelect(n,l,v,opts){return '<div class="field"><label>'+esc(l)+'</label><select name="'+esc(n)+'">'+opts.map(x=>'<option value="'+esc(x)+'" '+(String(x)===String(v)?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div>';}
+  function openEditForm(section,id){
+    const map={Churches:{table:'Churches',key:'Church_ID',action:'updateChurch',title:'Edit church'},Members:{table:'Members',key:'Member_ID',action:'updateMember',title:'Edit member'},'Small admins':{table:'Admin_Assignments',key:'Assignment_ID',action:'updateSmallAdminAssignment',title:'Edit Small Admin assignment'},Quotes:{table:'Quotes',key:'Quote_ID',action:'updateQuote',title:'Edit quote'},Events:{table:'Events',key:'Event_ID',action:'updateEvent',title:'Edit event'},Announcements:{table:'Announcements',key:'Announcement_ID',action:'updateAnnouncement',title:'Edit announcement'}};
+    const m=map[section];if(!m)return;const row=(DATA[m.table]||[]).find(x=>String(x[m.key])===String(id));if(!row)return;let fields='';
+    if(section==='Churches')fields=editInput('churchName','Church name','text',editValue(row,'Church_Name'))+editInput('branchName','Branch name','text',editValue(row,'Branch_Name'))+editArea('address','Address',editValue(row,'Address'))+editInput('city','City','text',editValue(row,'City'))+editInput('state','State','text',editValue(row,'State'))+editInput('country','Country','text',editValue(row,'Country'))+editInput('timeZone','Time zone','text',editValue(row,'Time_Zone'))+editInput('dateFormat','Date format','text',editValue(row,'Date_Format'));
+    else if(section==='Members')fields=editInput('fullName','Full name','text',editValue(row,'Full_Name'))+editInput('email','Email','email',editValue(row,'Email'))+editInput('phone','Phone','tel',editValue(row,'Phone'))+editSelect('contactConsent','Contact consent',editValue(row,'Contact_Consent')||'No',['Yes','No']);
+    else if(section==='Small admins')fields=editInput('memberId','Member ID','text',editValue(row,'Member_ID'))+editInput('churchId','Church ID','text',editValue(row,'Church_ID'))+editSelect('functionName','Function',editValue(row,'Function'),['Attendance','Quotes','Events'])+editInput('startDate','Start date','date',editValue(row,'Start_Date').slice(0,10))+editInput('endDate','End date','date',editValue(row,'End_Date').slice(0,10));
+    else if(section==='Quotes')fields=editArea('quoteText','Quote / devotional text',editValue(row,'Quote_Text'))+editInput('reference','Bible reference or author','text',editValue(row,'Reference_or_Author'))+editInput('theme','Theme','text',editValue(row,'Theme'))+editInput('language','Language code','text',editValue(row,'Language'))+editInput('publishDate','Publish date','date',editValue(row,'Publish_Date').slice(0,10))+editInput('audience','Audience','text',editValue(row,'Audience'));
+    else if(section==='Events')fields=editInput('title','Event title','text',editValue(row,'Event_Title'))+editArea('description','Description',editValue(row,'Description'))+editInput('startAt','Start date and time','datetime-local',editValue(row,'Start_At').slice(0,16))+editInput('endAt','End date and time','datetime-local',editValue(row,'End_At').slice(0,16))+editInput('venue','Venue','text',editValue(row,'Venue'))+editInput('audience','Audience','text',editValue(row,'Audience'))+editInput('capacity','Capacity','number',editValue(row,'Capacity'))+editSelect('registrationStatus','Registration',editValue(row,'Registration_Status')||'Open',['Open','Closed','Waitlist']);
+    else if(section==='Announcements')fields=editInput('title','Title','text',editValue(row,'Title'))+editArea('message','Message',editValue(row,'Message'))+editInput('audience','Audience','text',editValue(row,'Audience'))+editInput('scheduledAt','Scheduled date and time','datetime-local',editValue(row,'Scheduled_At').slice(0,16));
+    const idField={Churches:'churchId',Members:'memberId','Small admins':'assignmentId',Quotes:'quoteId',Events:'eventId',Announcements:'announcementId'}[section];
+    $('modalBody').innerHTML='<h3>'+esc(m.title)+'</h3><p class="hint">Changes are validated on the server and audit logged.</p><form id="editRecordForm"><div class="form-grid">'+fields+'</div><div class="modal-actions"><button type="button" class="btn" onclick="closeModal()">Cancel</button><button type="submit" class="btn primary">Save changes</button></div></form>';
+    $('modalBackdrop').classList.add('show');
+    $('editRecordForm').addEventListener('submit',async event=>{event.preventDefault();const button=event.target.querySelector('[type="submit"]');button.disabled=true;button.textContent='Saving…';const payload=Object.fromEntries(new FormData(event.target).entries());payload[idField]=id;if(!confirm('Save these changes?')){button.disabled=false;button.textContent='Save changes';return;}
+      try{const result=await call(m.action,payload);if(!result||result.ok!==true)throw new Error('Server did not confirm the update.');closeModal();showToast('Record updated.');boot();}catch(error){alert(error.message||String(error));button.disabled=false;button.textContent='Save changes';}
+    });
+  }
+  async function diagnosticsPage(){
+    if(DATA.actor.role!=='MAIN_ADMIN'){$('content').innerHTML='<div class="panel empty"><b>Restricted</b>Only Main Admin can view diagnostics.</div>';return;}
+    $('content').innerHTML='<div class="panel empty"><b>Loading diagnostics…</b>Reading database table counts.</div>';
+    try{const result=await call('getAdminDiagnostics'),items=Object.entries(result.tables||{}),rows=items.map(([n,v])=>'<tr><td>'+esc(n)+'</td><td>'+esc(v===null?'Missing':v)+'</td></tr>').join(''),available=items.filter(x=>x[1]!==null).length,total=items.reduce((s,x)=>s+(Number(x[1])||0),0);
+      $('content').innerHTML='<div class="panel"><div class="panel-head"><div><h3>System diagnostics</h3><p>Database structure and record volume only.</p></div><span class="pill">MAIN ADMIN</span></div><div class="report-stats"><div class="report-stat"><strong>'+esc(result.cacheSeconds)+'</strong><span>Cache seconds</span></div><div class="report-stat"><strong>'+esc(result.timeZone)+'</strong><span>Database time zone</span></div><div class="report-stat"><strong>'+esc(available)+'</strong><span>Available tables</span></div><div class="report-stat"><strong>'+esc(total)+'</strong><span>Total table records</span></div></div><div class="table-wrap"><table><thead><tr><th>Database table</th><th>Records</th></tr></thead><tbody>'+rows+'</tbody></table></div><p class="report-note">Counts do not indicate storage quota or concurrent capacity.</p></div>';
+    }catch(error){$('content').innerHTML='<div class="panel"><b>Diagnostics unavailable</b><p>'+esc(error.message||String(error))+'</p></div>';}
+  }
   function selectField(name, label, options, required = true) {
     return '<div class="field"><label>' + esc(label) + (required ? ' *' : '') + '</label><select name="' + esc(name) + '" ' + (required ? 'required' : '') + '><option value="">Choose…</option>' +
       options.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join('') + '</select></div>';
@@ -861,7 +916,8 @@
     const actionFunction = {
       openAttendanceSession: 'Attendance',
       createQuote: 'Quotes',
-      createEvent: 'Events'
+      createEvent: 'Events',
+      registerEventMember: 'Events'
     }[action];
     const assignedChurchIds = DATA.actor.role === 'MAIN_ADMIN' || !actionFunction
       ? null
@@ -931,6 +987,12 @@
         field('startAt', 'Start date and time', 'datetime-local') + field('endAt', 'End date and time', 'datetime-local', false) +
         field('venue', 'Venue', 'text', false) + field('audience', 'Audience', 'text', false) + field('capacity', 'Capacity', 'number', false) +
         selectField('registrationStatus', 'Registration', ['Open','Closed','Waitlist'].map(value => ({value, label:value})), false);
+    }
+    if (action === 'registerEventMember') {
+      title = 'Register member for event';
+      hint = 'Register an active member of the selected church. Capacity and duplicate checks run on the server.';
+      const eventOptions = (DATA.Events || []).filter(x => x.Status === 'Published').map(x => ({value:x.Event_ID,label:x.Event_Title+' · '+churchDisplayName_(x.Church_ID)}));
+      fieldsHtml = selectField('eventId', 'Event', eventOptions) + selectField('memberId', 'Member', members);
     }
     if (action === 'createAnnouncement') {
       title = 'Create announcement draft';
