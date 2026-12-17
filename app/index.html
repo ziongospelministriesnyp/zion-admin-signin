@@ -1,0 +1,804 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zion Multi-Church Admin</title>
+  <style>
+    :root {
+      --ink: #172238;
+      --muted: #687386;
+      --line: #dbe1e8;
+      --canvas: #f2f5fa;
+      --teal: #117568;
+      --teal2: #0a5c57;
+      --navy: #193e55;
+      --gold: #e1b735;
+      --white: #fff;
+      --red: #b43b42;
+      --shadow: 0 12px 34px rgba(26, 43, 66, .07);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 15px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .shell { max-width: 1450px; margin: 0 auto; padding: 26px 28px 48px; }
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 23px; }
+    .brand { display: flex; align-items: center; gap: 13px; }
+    .mark {
+      height: 46px; width: 46px; border-radius: 14px;
+      background: linear-gradient(145deg, #137d70, #173e59);
+      display: grid; place-items: center; color: white; font-weight: 900;
+      font-size: 21px; box-shadow: 0 8px 18px #136e642c;
+    }
+    .brand h1 { font-size: 19px; margin: 0; }
+    .brand p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+    .top-right { display: flex; align-items: center; gap: 12px; }
+    .identity { color: var(--muted); font-size: 13px; text-align: right; }
+    .pill {
+      display: inline-flex; align-items: center; border-radius: 99px;
+      padding: 5px 10px; background: #e5f2ef; color: var(--teal2);
+      font-size: 11px; font-weight: 800; letter-spacing: .04em;
+    }
+    .btn {
+      border: 1px solid var(--line); background: white; color: var(--ink);
+      border-radius: 10px; padding: 10px 14px; font-weight: 700;
+    }
+    .btn:hover { border-color: #9cb7b2; background: #f8fcfb; }
+    .btn.primary { background: var(--teal); border-color: var(--teal); color: white; }
+    .btn.primary:hover { background: var(--teal2); }
+    .btn.danger { color: var(--red); }
+    .btn.small { font-size: 12px; padding: 6px 9px; }
+    .btn:disabled { opacity: .5; cursor: wait; }
+    .welcome {
+      border-radius: 20px; padding: 24px 26px; color: white;
+      background: linear-gradient(110deg, #117568 0%, #14515c 56%, #1b4057 100%);
+      box-shadow: var(--shadow); display: flex; justify-content: space-between;
+      align-items: center; gap: 20px; margin-bottom: 17px;
+    }
+    .welcome h2 { font-size: 25px; margin: 0 0 4px; }
+    .welcome p { margin: 0; color: #e1f0ee; }
+    .welcome .sub { font-size: 12px; color: #c2dedb; margin-top: 8px; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; margin-bottom: 18px; }
+    .stat, .panel { background: white; border: 1px solid var(--line); border-radius: 17px; box-shadow: var(--shadow); }
+    .stat { padding: 18px 19px; }
+    .stat strong { font-size: 28px; display: block; line-height: 1.15; }
+    .stat span { font-size: 12px; color: var(--muted); display: block; margin-top: 7px; }
+    .layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 17px; align-items: start; }
+    .sidebar {
+      padding: 12px; background: white; border: 1px solid var(--line);
+      border-radius: 17px; box-shadow: var(--shadow); position: sticky; top: 16px;
+    }
+    .nav-label { font-size: 10px; color: #94a0af; font-weight: 800; letter-spacing: .12em; padding: 11px 10px 7px; }
+    .nav {
+      width: 100%; display: flex; align-items: center; gap: 11px; text-align: left;
+      border: 0; border-radius: 10px; background: transparent; color: #516073;
+      padding: 11px 10px; margin: 2px 0; font-weight: 650;
+    }
+    .nav:hover { background: #f1f7f6; }
+    .nav.active { background: #e7f3f1; color: var(--teal2); }
+    .nav .ico { width: 19px; text-align: center; font-size: 16px; }
+    .content { min-width: 0; }
+    .panel { padding: 21px; margin-bottom: 16px; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
+    .panel-head h3 { font-size: 19px; margin: 0; }
+    .panel-head p { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+    .tools { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+    .search { border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; min-width: 190px; background: #fff; }
+    .table-wrap { overflow: auto; border: 1px solid #e5e9ef; border-radius: 11px; }
+    table { border-collapse: collapse; width: 100%; min-width: 640px; }
+    th, td { text-align: left; padding: 12px 13px; border-bottom: 1px solid #edf0f4; font-size: 13px; vertical-align: top; }
+    th { background: #f7f9fb; color: #687386; font-size: 11px; text-transform: uppercase; letter-spacing: .045em; position: sticky; top: 0; }
+    tr:last-child td { border-bottom: 0; }
+    .muted { color: var(--muted); }
+    .empty { padding: 40px 15px; text-align: center; color: var(--muted); }
+    .empty b { display: block; color: var(--ink); margin-bottom: 5px; }
+    .status { font-size: 11px; border-radius: 99px; padding: 4px 8px; font-weight: 750; background: #eef2f6; color: #58677a; white-space: nowrap; }
+    .status.Pending { background: #fff3d8; color: #8a5a00; }
+    .status.Active, .status.Published, .status.Approved, .status.Present { background: #e4f3ec; color: #157247; }
+    .status.Rejected, .status.Inactive, .status.Absent { background: #fbe9e9; color: #aa343b; }
+    .status.Scheduled { background: #eaf0fb; color: #345e9c; }
+    .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quick { display: flex; align-items: flex-start; gap: 13px; padding: 16px; border: 1px solid var(--line); border-radius: 13px; }
+    .quick .qico { height: 38px; width: 38px; flex: none; display: grid; place-items: center; background: #e8f3f1; border-radius: 11px; color: var(--teal); font-size: 17px; }
+    .quick h4 { margin: 1px 0 4px; font-size: 14px; }
+    .quick p { margin: 0; color: var(--muted); font-size: 12px; }
+    .quick button { margin-top: 10px; }
+    .notice { border: 1px solid #eadfbf; background: #fff9e8; color: #6e541b; border-radius: 11px; padding: 12px 14px; font-size: 12px; margin-bottom: 16px; }
+    .login { max-width: 590px; margin: 9vh auto; padding: 32px; background: white; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); text-align: center; }
+    .login .mark { margin: 0 auto 14px; }
+    .login h2 { margin: 0 0 8px; }
+    .login p { color: var(--muted); }
+    .error { background: #fff0f0; border: 1px solid #f0caca; color: #9f2d36; padding: 12px 14px; border-radius: 10px; margin: 14px 0; font-size: 13px; }
+    .signin-wrap { margin: 18px auto 0; display: flex; justify-content: center; min-height: 44px; }
+    .footer { text-align: center; color: #98a1ad; font-size: 11px; margin: 22px 0 0; }
+    .modal-backdrop { position: fixed; inset: 0; background: #0d1b2ab0; display: none; align-items: center; justify-content: center; padding: 18px; z-index: 20; }
+    .modal-backdrop.show { display: flex; }
+    .modal { width: min(630px, 100%); max-height: 90vh; overflow: auto; background: white; border-radius: 18px; padding: 23px; box-shadow: 0 24px 70px #07162650; }
+    .modal h3 { margin: 0 0 6px; font-size: 20px; }
+    .modal .hint { margin: 0 0 18px; color: var(--muted); font-size: 12px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: 12px; font-weight: 750; color: #465469; }
+    .field input, .field select, .field textarea { width: 100%; border: 1px solid #d8dfe7; border-radius: 9px; padding: 10px 11px; background: white; color: var(--ink); }
+    .field textarea { min-height: 85px; resize: vertical; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 20px; }
+    .form-status { margin-top: 14px; border-radius: 10px; padding: 11px 13px; font-size: 13px; }
+    .form-status.info { background: #edf5ff; border: 1px solid #cbdcf4; color: #294d78; }
+    .form-status.error { background: #fff0f0; border: 1px solid #f0caca; color: #9f2d36; }
+    .form-status.success { background: #eaf6ef; border: 1px solid #c9e7d4; color: #17653e; }
+    .toast { position: fixed; right: 22px; bottom: 22px; z-index: 50; max-width: min(440px, calc(100vw - 32px)); padding: 13px 17px; border-radius: 12px; background: #173e39; color: white; box-shadow: 0 12px 32px #07162640; font-size: 13px; }
+    .hidden { display: none !important; }
+    @media (max-width: 850px) {
+      .shell { padding: 16px; }
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; display: flex; overflow: auto; gap: 4px; }
+      .nav-label { display: none; }
+      .nav { width: auto; white-space: nowrap; }
+      .nav .ico { display: none; }
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .welcome { align-items: flex-start; flex-direction: column; }
+      .identity { display: none; }
+    }
+    @media (max-width: 540px) {
+      .top { align-items: flex-start; }
+      .brand p { max-width: 180px; }
+      .stats { gap: 8px; }
+      .stat { padding: 14px; }
+      .stat strong { font-size: 23px; }
+      .panel { padding: 15px; }
+      .panel-head { align-items: flex-start; flex-direction: column; }
+      .tools { width: 100%; }
+      .search { min-width: 0; width: 100%; }
+      .grid2, .form-grid { grid-template-columns: 1fr; }
+      .field.full { grid-column: auto; }
+      .welcome { padding: 19px; }
+      .welcome h2 { font-size: 21px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="shell">
+    <div class="top">
+      <div class="brand">
+        <div class="mark">Z</div>
+        <div>
+          <h1>Zion Administration</h1>
+          <p>Multi-church management workspace</p>
+        </div>
+      </div>
+      <div class="top-right">
+        <div class="identity" id="identity"></div>
+        <span class="pill">SECURE ADMIN</span>
+      </div>
+    </div>
+
+    <div id="loading" class="panel empty">
+      <b>Loading secure workspace…</b>
+      Verifying your Google account and church permissions.
+    </div>
+
+    <div id="denied" class="login hidden">
+      <div class="mark">Z</div>
+      <h2 id="authTitle">Zion Admin sign in</h2>
+      <p id="deniedText">Continue with the Google account authorized for Zion administration.</p>
+      <p class="muted" id="authHint">Your permissions are verified before church data is loaded.</p>
+      <div class="signin-wrap" id="googleButton"></div>
+    </div>
+
+    <main id="workspace" class="hidden">
+      <section class="welcome">
+        <div>
+          <h2 id="welcomeTitle">Welcome</h2>
+          <p id="welcomeSubtitle">Your church administration workspace.</p>
+          <div class="sub" id="welcomeMeta"></div>
+        </div>
+        <div><span class="pill" id="rolePill">ADMIN</span></div>
+      </section>
+      <section class="stats" id="stats"></section>
+      <div class="layout">
+        <aside class="sidebar" id="sidebar"></aside>
+        <section class="content" id="content"></section>
+      </div>
+      <div class="footer">Zion Multi-Church Admin · Private church data · Changes are recorded in the audit log</div>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal"><div id="modalBody"></div></div>
+  </div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+<script>
+  // Authentication handoff: Google sign-in happens on the separate GitHub Pages origin.
+  // The short-lived Google ID token returns to this Apps Script URL as #id_token=...
+  const SIGNIN_URL = 'https://ziongospelministriesnyp.github.io/zion-admin-signin/';
+
+  let DATA = null;
+  let ACTIVE = 'Dashboard';
+  let ID_TOKEN = null;
+  let AUTH_STARTING = false;
+
+  const $ = id => document.getElementById(id);
+
+  const esc = value => String(value === undefined || value === null ? '' : value)
+    .replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[character]));
+
+  const fmt = value => {
+    if (!value) return '—';
+    if (typeof value === 'string' && value.includes('T')) return value.replace('T', ' ').slice(0, 16);
+    return String(value);
+  };
+
+  // Explicit dispatch keeps every browser action mapped to a real public Code.gs function.
+  // All data-changing backend methods accept (payload, confirmed, idToken).
+  function call(name, args = {}) {
+    return new Promise((resolve, reject) => {
+      if (!ID_TOKEN) {
+        reject(new Error('Your sign-in has expired. Please sign in again.'));
+        return;
+      }
+
+      const runner = google.script.run
+        .withSuccessHandler(resolve)
+        .withFailureHandler(error => reject(new Error(error && error.message ? error.message : String(error))));
+
+      const confirmed = true;
+      switch (name) {
+        case 'createChurch': runner.createChurch(args, confirmed, ID_TOKEN); break;
+        case 'createMember': runner.createMember(args, confirmed, ID_TOKEN); break;
+        case 'assignMemberToChurch': runner.assignMemberToChurch(args, confirmed, ID_TOKEN); break;
+        case 'transferMember': runner.transferMember(args, confirmed, ID_TOKEN); break;
+        case 'assignSmallAdmin': runner.assignSmallAdmin(args, confirmed, ID_TOKEN); break;
+        case 'createQuote': runner.createQuote(args, confirmed, ID_TOKEN); break;
+        case 'createEvent': runner.createEvent(args, confirmed, ID_TOKEN); break;
+        case 'createAnnouncement': runner.createAnnouncement(args, confirmed, ID_TOKEN); break;
+        case 'openAttendanceSession': runner.openAttendanceSession(args, confirmed, ID_TOKEN); break;
+        case 'closeAttendanceSession': runner.closeAttendanceSession(args, confirmed, ID_TOKEN); break;
+        case 'saveAttendance': runner.saveAttendance(args, confirmed, ID_TOKEN); break;
+        case 'reviewApproval': runner.reviewApproval(args, confirmed, ID_TOKEN); break;
+        default: reject(new Error('No save handler is configured for: ' + name));
+      }
+    });
+  }
+
+  function showToast(message) {
+    const toast = $('toast');
+    toast.textContent = message;
+    toast.classList.remove('hidden');
+    window.clearTimeout(showToast.timer);
+    showToast.timer = window.setTimeout(() => toast.classList.add('hidden'), 4500);
+  }
+
+  function showFormStatus(message, type = 'info') {
+    const status = $('formStatus');
+    if (!status) return;
+    status.textContent = message;
+    status.className = 'form-status ' + type;
+  }
+
+  function showError(message) {
+    $('loading').classList.add('hidden');
+    $('workspace').classList.add('hidden');
+    $('denied').classList.remove('hidden');
+    $('authTitle').textContent = 'Admin access required';
+    $('deniedText').textContent = message || 'Unable to verify access.';
+    $('authHint').textContent = 'Sign in again with an authorized Google account. Contact the Main Admin if your membership or function assignment is missing.';
+    $('googleButton').innerHTML = '<a class="btn primary" href="' + SIGNIN_URL + '" target="_top" rel="noopener">Sign in again</a>';
+  }
+
+  function startAuth() {
+    if (AUTH_STARTING) return;
+    AUTH_STARTING = true;
+    $('loading').classList.remove('hidden');
+    $('denied').classList.add('hidden');
+    $('workspace').classList.add('hidden');
+
+    if (!google.script || !google.script.url || typeof google.script.url.getLocation !== 'function') {
+      AUTH_STARTING = false;
+      showError('The Apps Script URL API is unavailable. Open the deployed /exec web app directly, not an editor preview or embedded copy.');
+      return;
+    }
+
+    google.script.url.getLocation(function(location) {
+      try {
+        const rawHash = String(location && location.hash ? location.hash : '');
+        const tokenParams = new URLSearchParams(rawHash.replace(/^#/, ''));
+        const token = tokenParams.get('id_token');
+
+        if (!token) {
+          AUTH_STARTING = false;
+          $('loading').classList.add('hidden');
+          $('denied').classList.remove('hidden');
+          $('authTitle').textContent = 'Zion Admin sign in';
+          $('deniedText').textContent = 'Continue through the Zion Google sign-in page.';
+          $('authHint').textContent = 'Your Google identity and church permissions are checked before private data is loaded.';
+          $('googleButton').innerHTML = '<a class="btn primary" href="' + SIGNIN_URL + '" target="_top" rel="noopener">Continue with Google</a>';
+          return;
+        }
+
+        ID_TOKEN = token;
+
+        // Clear the fragment after reading it. The empty params object preserves existing query parameters.
+        try {
+          if (google.script.history && typeof google.script.history.replace === 'function') {
+            google.script.history.replace({}, null, '');
+          }
+        } catch (historyError) {
+          // Clearing browser history is best-effort; token verification still proceeds.
+        }
+
+        AUTH_STARTING = false;
+        boot();
+      } catch (error) {
+        AUTH_STARTING = false;
+        showError('Could not read the sign-in response: ' + (error.message || String(error)));
+      }
+    });
+  }
+
+  function boot() {
+    if (!ID_TOKEN) {
+      startAuth();
+      return;
+    }
+    $('loading').classList.remove('hidden');
+    $('denied').classList.add('hidden');
+    $('workspace').classList.add('hidden');
+
+    google.script.run
+      .withSuccessHandler(data => {
+        if (!data || !data.actor) {
+          showError('The server returned an incomplete admin profile. Please contact the Main Admin.');
+          return;
+        }
+        DATA = data;
+        renderShell();
+      })
+      .withFailureHandler(error => showError(error && error.message ? error.message : String(error)))
+      .getAdminBootstrap(ID_TOKEN);
+  }
+
+  function renderShell() {
+    $('loading').classList.add('hidden');
+    $('denied').classList.add('hidden');
+    $('workspace').classList.remove('hidden');
+
+    const actor = DATA.actor;
+    const isMain = actor.role === 'MAIN_ADMIN';
+
+    $('identity').textContent = actor.email || '';
+    $('welcomeTitle').textContent = isMain ? 'Welcome back, Main Admin' : 'Welcome, Small Admin';
+    $('welcomeSubtitle').textContent = isMain
+      ? 'Manage churches, people, permissions, attendance, quotes and events across the platform.'
+      : 'Manage only your assigned church functions and records.';
+    $('welcomeMeta').textContent = isMain
+      ? 'Platform-wide administration'
+      : 'Assigned churches: ' + actor.churchIds.length + ' · Functions: ' + actor.functions.join(', ');
+    $('rolePill').textContent = isMain ? 'MAIN ADMIN' : 'SMALL ADMIN';
+
+    const stats = [
+      ['Churches', DATA.summary.churches, 'Active churches'],
+      ['Members', DATA.summary.members, 'In your authorized scope'],
+      ['Upcoming events', DATA.summary.upcomingEvents, 'Not cancelled'],
+      ['Pending approvals', DATA.summary.pendingApprovals, 'Awaiting Main Admin review']
+    ];
+    $('stats').innerHTML = stats.map(item =>
+      '<div class="stat"><strong>' + esc(item[1]) + '</strong><span>' + esc(item[0]) + ' · ' + esc(item[2]) + '</span></div>'
+    ).join('');
+
+    const nav = [['Dashboard', '⌂']];
+    if (isMain) nav.push(['Churches', '▦'], ['Members', '♙'], ['Small admins', '♧']);
+    if (isMain || actor.functions.includes('Attendance')) nav.push(['Attendance', '✓']);
+    if (isMain || actor.functions.includes('Quotes')) nav.push(['Quotes', '✦']);
+    if (isMain || actor.functions.includes('Events')) nav.push(['Events', '▣']);
+    if (isMain) nav.push(['Announcements', '✉'], ['Approvals', '◷'], ['Audit log', '≡']);
+
+    $('sidebar').innerHTML = '<div class="nav-label">WORKSPACE</div>' + nav.map(([name, icon]) =>
+      '<button class="nav ' + (ACTIVE === name ? 'active' : '') + '" onclick="navigate(\'' + name + '\')"><span class="ico">' + icon + '</span>' + esc(name) + '</button>'
+    ).join('');
+
+    renderPage();
+  }
+
+  function navigate(name) {
+    ACTIVE = name;
+    renderShell();
+  }
+
+  function renderPage() {
+    if (ACTIVE === 'Dashboard') {
+      dashboard();
+      return;
+    }
+
+    const config = {
+      'Churches': ['Churches', 'Church_Name,Branch_Name,City,State,Country,Status', 'Create church', 'createChurch'],
+      'Members': ['Members', 'Full_Name,Email,Phone,Status', 'Register member', 'createMember'],
+      'Small admins': ['Admin_Assignments', 'Member_ID,Church_ID,Function,Start_Date,End_Date,Status', 'Appoint Small Admin', 'assignSmallAdmin'],
+      'Attendance': ['Attendance_Sessions', 'Service_or_Event,Church_ID,Session_Date,Session_Type,Status', 'Open attendance', 'openAttendanceSession'],
+      'Quotes': ['Quotes', 'Quote_Text,Reference_or_Author,Theme,Language,Publish_Date,Status', 'Create quote', 'createQuote'],
+      'Events': ['Events', 'Event_Title,Start_At,End_At,Venue,Audience,Status', 'Create event', 'createEvent'],
+      'Announcements': ['Announcements', 'Title,Message,Audience,Scheduled_At,Status', 'Create announcement draft', 'createAnnouncement'],
+      'Approvals': ['Approvals', 'Item_Type,Item_ID,Church_ID,Submitted_By,Submitted_At,Decision', '', ''],
+      'Audit log': ['Audit_Log', 'Timestamp,Actor_Email,Actor_Role,Action,Entity_Type,Entity_ID,Church_ID', '', '']
+    };
+
+    const section = config[ACTIVE];
+    if (!section) {
+      $('content').innerHTML = '';
+      return;
+    }
+
+    const rows = DATA[section[0]] || [];
+    const columns = section[1].split(',');
+    const searchBox = rows.length ? '<input class="search" id="tableSearch" placeholder="Search records…" oninput="filterTable()">' : '';
+    const addButton = section[2]
+      ? '<button class="btn primary" onclick="openForm(\'' + section[3] + '\')">＋ ' + esc(section[2]) + '</button>'
+      : '';
+    const memberActions = ACTIVE === 'Members' && DATA.actor.role === 'MAIN_ADMIN'
+      ? '<button class="btn" onclick="openForm(\'assignMemberToChurch\')">Assign to church</button> <button class="btn" onclick="openForm(\'transferMember\')">Transfer</button>'
+      : '';
+
+    $('content').innerHTML =
+      '<div class="panel"><div class="panel-head"><div><h3>' + esc(ACTIVE) + '</h3><p>' + rows.length + ' records in your authorized scope</p></div>' +
+      '<div class="tools">' + searchBox + addButton + memberActions + '</div></div>' +
+      '<div id="tableHolder">' + tableHtml(rows, columns) + '</div></div>';
+  }
+
+  function tableHtml(rows, columns) {
+    if (!rows.length) {
+      return '<div class="empty"><b>No records yet</b>Records will appear here when they are added to the secondary Zion database.</div>';
+    }
+
+    let extraHeader = '';
+    if (ACTIVE === 'Approvals') extraHeader = '<th>Review</th>';
+    if (ACTIVE === 'Attendance') extraHeader = '<th>Attendance</th>';
+
+    const headings = columns.map(column => '<th>' + esc(column.replaceAll('_', ' ')) + '</th>').join('');
+    const body = rows.map(row => {
+      const cells = columns.map(column => {
+        if (column === 'Status' || column === 'Decision') {
+          return '<td><span class="status ' + esc(row[column] || '') + '">' + esc(row[column] || '—') + '</span></td>';
+        }
+        return '<td>' + esc(fmt(row[column])) + '</td>';
+      }).join('');
+
+      let extraCell = '';
+      if (ACTIVE === 'Approvals') {
+        extraCell = '<td>' + (row.Decision === 'Pending'
+          ? '<button class="btn small" onclick="review(\'' + esc(row.Approval_ID) + '\',\'Approved\')">Approve</button> <button class="btn small danger" onclick="review(\'' + esc(row.Approval_ID) + '\',\'Rejected\')">Reject</button>'
+          : '—') + '</td>';
+      }
+      if (ACTIVE === 'Attendance') {
+        extraCell = '<td>' + (row.Status === 'Open'
+          ? '<button class="btn small primary" onclick="markAttendance(\'' + esc(row.Session_ID) + '\')">Mark</button> <button class="btn small" onclick="closeAttendance(\'' + esc(row.Session_ID) + '\')">Close</button>'
+          : 'Closed') + '</td>';
+      }
+      return '<tr>' + cells + extraCell + '</tr>';
+    }).join('');
+
+    return '<div class="table-wrap"><table><thead><tr>' + headings + extraHeader + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function filterTable() {
+    const search = $('tableSearch');
+    if (!search) return;
+    const query = search.value.toLowerCase();
+    const config = {
+      'Churches': ['Churches', 'Church_Name,Branch_Name,City,State,Country,Status'],
+      'Members': ['Members', 'Full_Name,Email,Phone,Status'],
+      'Small admins': ['Admin_Assignments', 'Member_ID,Church_ID,Function,Start_Date,End_Date,Status'],
+      'Attendance': ['Attendance_Sessions', 'Service_or_Event,Church_ID,Session_Date,Session_Type,Status'],
+      'Quotes': ['Quotes', 'Quote_Text,Reference_or_Author,Theme,Language,Publish_Date,Status'],
+      'Events': ['Events', 'Event_Title,Start_At,End_At,Venue,Audience,Status'],
+      'Announcements': ['Announcements', 'Title,Message,Audience,Scheduled_At,Status'],
+      'Approvals': ['Approvals', 'Item_Type,Item_ID,Church_ID,Submitted_By,Submitted_At,Decision'],
+      'Audit log': ['Audit_Log', 'Timestamp,Actor_Email,Actor_Role,Action,Entity_Type,Entity_ID,Church_ID']
+    };
+    const section = config[ACTIVE];
+    if (!section) return;
+    const columns = section[1].split(',');
+    const rows = (DATA[section[0]] || []).filter(row =>
+      columns.some(column => String(row[column] || '').toLowerCase().includes(query))
+    );
+    $('tableHolder').innerHTML = tableHtml(rows, columns);
+  }
+
+  function dashboard() {
+    const isMain = DATA.actor.role === 'MAIN_ADMIN';
+    const cards = [];
+
+    if (isMain) {
+      cards.push(
+        ['▦', 'Churches', 'Create and maintain church and branch records.', 'Churches'],
+        ['♧', 'Small admins', 'Assign Attendance, Quotes or Events functions by church.', 'Small admins']
+      );
+    }
+    if (isMain || DATA.actor.functions.includes('Attendance')) {
+      cards.push(['✓', 'Attendance', 'Open a session and record attendance for your church.', 'Attendance']);
+    }
+    if (isMain || DATA.actor.functions.includes('Quotes')) {
+      cards.push(['✦', 'Daily quotes', 'Prepare and schedule Bible verses and encouragement.', 'Quotes']);
+    }
+    if (isMain || DATA.actor.functions.includes('Events')) {
+      cards.push(['▣', 'Events', 'Create events and manage their publication status.', 'Events']);
+    }
+    if (isMain) {
+      cards.push(
+        ['✉', 'Announcements', 'Prepare church-specific announcements as drafts. Sending is not enabled in this version.', 'Announcements'],
+        ['◷', 'Approvals', 'Review Small Admin quotes and events awaiting approval.', 'Approvals'],
+        ['≡', 'Audit log', 'Review the platform change history.', 'Audit log']
+      );
+    }
+
+    const cardHtml = cards.map(card =>
+      '<div class="quick"><div class="qico">' + card[0] + '</div><div><h4>' + esc(card[1]) + '</h4><p>' + esc(card[2]) + '</p><button class="btn small" onclick="navigate(\'' + card[3] + '\')">Open ' + esc(card[1]) + ' →</button></div></div>'
+    ).join('');
+
+    const recentEvents = (DATA.Events || []).filter(event => event.Status !== 'Cancelled').slice(0, 5);
+
+    $('content').innerHTML =
+      '<div class="panel"><div class="panel-head"><div><h3>Administration overview</h3><p>Use the shortcuts below to manage the records within your permissions.</p></div></div>' +
+      '<div class="grid2">' + cardHtml + '</div></div>' +
+      '<div class="notice"><b>Privacy reminder:</b> Member details, attendance reasons and prayer requests are confidential. This general admin page does not expose prayer requests. Every data-changing action requires confirmation and is written to the audit log.</div>' +
+      '<div class="panel"><div class="panel-head"><div><h3>Recent events</h3><p>Upcoming events in your authorized church scope.</p></div><button class="btn small" onclick="navigate(\'Events\')">View all</button></div>' +
+      tableHtml(recentEvents, ['Event_Title', 'Start_At', 'Venue', 'Status']) + '</div>';
+  }
+
+  function selectField(name, label, options, required = true) {
+    return '<div class="field"><label>' + esc(label) + (required ? ' *' : '') + '</label><select name="' + esc(name) + '" ' + (required ? 'required' : '') + '><option value="">Choose…</option>' +
+      options.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join('') + '</select></div>';
+  }
+
+  function field(name, label, type = 'text', required = true, full = false, placeholder = '') {
+    return '<div class="field ' + (full ? 'full' : '') + '"><label>' + esc(label) + (required ? ' *' : '') + '</label><input name="' + esc(name) + '" type="' + esc(type) + '" ' +
+      (required ? 'required' : '') + ' placeholder="' + esc(placeholder) + '"></div>';
+  }
+
+  function textarea(name, label, required = false) {
+    return '<div class="field full"><label>' + esc(label) + (required ? ' *' : '') + '</label><textarea name="' + esc(name) + '" ' + (required ? 'required' : '') + '></textarea></div>';
+  }
+
+  function openForm(action) {
+    const churches = (DATA.Churches || []).filter(church => church.Status !== 'Inactive').map(church => ({
+      value: church.Church_ID,
+      label: church.Church_Name + (church.Branch_Name ? ' — ' + church.Branch_Name : '')
+    }));
+    const members = (DATA.Members || []).filter(member => member.Status !== 'Inactive').map(member => ({
+      value: member.Member_ID,
+      label: member.Full_Name + ' · ' + member.Email
+    }));
+
+    let title = '';
+    let hint = '';
+    let fieldsHtml = '';
+
+    if (action === 'createChurch') {
+      title = 'Create church';
+      hint = 'Add a church or branch to the separate Zion platform database.';
+      fieldsHtml = field('churchName', 'Church name') + field('branchName', 'Branch name', 'text', false) + textarea('address', 'Address') +
+        field('city', 'City', 'text', false) + field('state', 'State', 'text', false) + field('country', 'Country', 'text', false) +
+        field('timeZone', 'Time zone', 'text', false) + field('dateFormat', 'Date format', 'text', false);
+    }
+    if (action === 'createMember') {
+      title = 'Register member';
+      hint = 'Create a member record. You may also assign the member to a church now.';
+      fieldsHtml = field('fullName', 'Full name') + field('email', 'Email', 'email') + field('phone', 'Phone', 'tel', false) +
+        selectField('contactConsent', 'Contact consent', [{value:'Yes',label:'Yes'},{value:'No',label:'No'}], false) +
+        selectField('churchId', 'Initial church (optional)', churches, false) + field('effectiveDate', 'Effective from', 'date', false);
+    }
+    if (action === 'assignMemberToChurch') {
+      title = 'Assign member to church';
+      hint = 'Assign a member who does not have another active church membership.';
+      fieldsHtml = selectField('memberId', 'Member', members) + selectField('churchId', 'Church', churches) + field('effectiveDate', 'Effective from', 'date', false);
+    }
+    if (action === 'transferMember') {
+      title = 'Transfer member';
+      hint = 'The existing active membership will be closed and a new church membership created. Confirm the from/to churches carefully.';
+      fieldsHtml = selectField('memberId', 'Member', members) + selectField('fromChurchId', 'Current church', churches) +
+        selectField('toChurchId', 'Target church', churches) + field('effectiveDate', 'Effective date', 'date', false);
+    }
+    if (action === 'assignSmallAdmin') {
+      title = 'Appoint Small Admin';
+      hint = 'Grant only one requested function. Repeat for additional functions.';
+      fieldsHtml = selectField('memberId', 'Member', members) + selectField('churchId', 'Church', churches) +
+        selectField('functionName', 'Function', ['Attendance','Quotes','Events'].map(value => ({value, label:value + ' Admin'}))) +
+        field('startDate', 'Start date', 'date', false) + field('endDate', 'End date', 'date', false);
+    }
+    if (action === 'createQuote') {
+      title = 'Create daily quote';
+      hint = 'A Small Admin submission remains Pending while approval mode is ON.';
+      fieldsHtml = selectField('churchId', 'Church', churches) + textarea('quoteText', 'Quote / devotional text', true) +
+        field('reference', 'Bible reference or author', 'text', true, true) + field('theme', 'Theme', 'text', false) +
+        selectField('language', 'Language', ['en','te','hi','ta','kn','ml'].map(value => ({value, label:value.toUpperCase()}))) +
+        field('publishDate', 'Publish date', 'date') + field('audience', 'Audience', 'text', false);
+    }
+    if (action === 'createEvent') {
+      title = 'Create event';
+      hint = 'Small Admin events are submitted for Main Admin approval when approval mode is ON.';
+      fieldsHtml = selectField('churchId', 'Church', churches) + field('title', 'Event title', 'text', true, true) + textarea('description', 'Description') +
+        field('startAt', 'Start date and time', 'datetime-local') + field('endAt', 'End date and time', 'datetime-local', false) +
+        field('venue', 'Venue', 'text', false) + field('audience', 'Audience', 'text', false) + field('capacity', 'Capacity', 'number', false) +
+        selectField('registrationStatus', 'Registration', ['Open','Closed','Waitlist'].map(value => ({value, label:value})), false);
+    }
+    if (action === 'createAnnouncement') {
+      title = 'Create announcement draft';
+      hint = 'This saves a draft only. No SMS, email or mass message will be sent.';
+      fieldsHtml = selectField('churchId', 'Church', churches) + field('title', 'Announcement title', 'text', true, true) +
+        textarea('message', 'Message', true) + field('audience', 'Audience', 'text', false) + field('scheduledAt', 'Proposed send date and time', 'datetime-local');
+    }
+    if (action === 'openAttendanceSession') {
+      title = 'Open attendance session';
+      hint = 'Open one service, event, group or date for attendance marking.';
+      fieldsHtml = selectField('churchId', 'Church', churches) + field('name', 'Service or event name') +
+        selectField('sessionType', 'Session type', ['Service','Event','Group','Other'].map(value => ({value, label:value}))) +
+        field('sessionDate', 'Session date', 'date');
+    }
+
+    if (!title) {
+      alert('Unknown form action: ' + action);
+      return;
+    }
+
+    $('modalBody').innerHTML = '<h3>' + esc(title) + '</h3><p class="hint">' + esc(hint) + '</p>' +
+      '<form id="entryForm"><div class="form-grid">' + fieldsHtml + '</div>' +
+      '<div id="formStatus" class="form-status hidden" role="status" aria-live="polite"></div>' +
+      '<div class="modal-actions">' +
+      '<button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" type="submit">Save record</button>' +
+      '</div></form>';
+    $('modalBackdrop').classList.add('show');
+
+    const entryForm = $('entryForm');
+    let pendingPayload = null;
+    let readyToSave = false;
+    const submit = entryForm.querySelector('[type="submit"]');
+
+    // If the user edits anything after reviewing, require the confirmation step again.
+    entryForm.addEventListener('input', () => {
+      if (!readyToSave) return;
+      readyToSave = false;
+      pendingPayload = null;
+      Array.from(entryForm.querySelectorAll('input, select, textarea')).forEach(control => control.disabled = false);
+      submit.textContent = 'Save record';
+      showFormStatus('The form changed. Review the details and press Save record again.', 'info');
+    });
+
+    entryForm.addEventListener('submit', async event => {
+      event.preventDefault();
+
+      if (!readyToSave) {
+        pendingPayload = Object.fromEntries(new FormData(entryForm).entries());
+        readyToSave = true;
+        Array.from(entryForm.querySelectorAll('input, select, textarea')).forEach(control => control.disabled = true);
+        submit.textContent = 'Confirm & save';
+        showFormStatus('Review the details above. Press Confirm & save to write this record and add its audit entry.', 'info');
+        return;
+      }
+
+      submit.disabled = true;
+      submit.textContent = 'Saving…';
+      showFormStatus('Saving securely to the Zion admin database…', 'info');
+
+      try {
+        const result = await call(action, pendingPayload || {});
+        if (!result || result.ok !== true) {
+          throw new Error('The server did not confirm that the record was saved. Check Apps Script Executions before trying again.');
+        }
+        const reference = result.id ? ' Reference: ' + result.id : '';
+        const statusText = result.status ? ' · Status: ' + result.status : '';
+        closeModal();
+        showToast('Saved successfully.' + reference + statusText);
+        boot();
+      } catch (error) {
+        readyToSave = false;
+        pendingPayload = null;
+        Array.from(entryForm.querySelectorAll('input, select, textarea')).forEach(control => control.disabled = false);
+        submit.disabled = false;
+        submit.textContent = 'Save record';
+        showFormStatus(error && error.message ? error.message : String(error), 'error');
+      }
+    });
+  }
+
+  function markAttendance(sessionId) {
+    const session = DATA.Attendance_Sessions.find(item => item.Session_ID === sessionId);
+    if (!session) return;
+
+    const links = DATA.Member_Churches.filter(item => item.Church_ID === session.Church_ID && item.Membership_Status === 'Active');
+    const memberMap = new Map(DATA.Members.map(member => [member.Member_ID, member]));
+    const roster = links.map(link => memberMap.get(link.Member_ID)).filter(Boolean);
+    if (!roster.length) {
+      alert('No active members are assigned to this church yet.');
+      return;
+    }
+
+    const reasons = ['Sick', 'Travel', 'Work', 'Family matter', 'Emergency', 'School/Exam', 'Transport', 'Other', 'Not provided'];
+    const rows = roster.map(member =>
+      '<tr><td><b>' + esc(member.Full_Name) + '</b><div class="muted">' + esc(member.Member_ID) + '</div></td>' +
+      '<td><select name="status_' + esc(member.Member_ID) + '"><option>Present</option><option>Absent</option><option>Late</option><option>Excused</option></select></td>' +
+      '<td><select name="reason_' + esc(member.Member_ID) + '"><option value="Not provided">Not provided</option>' +
+      reasons.filter(reason => reason !== 'Not provided').map(reason => '<option>' + esc(reason) + '</option>').join('') + '</select></td></tr>'
+    ).join('');
+
+    $('modalBody').innerHTML = '<h3>Mark attendance</h3><p class="hint">' + esc(session.Service_or_Event) + ' · ' + esc(session.Session_Date) + ' · Mark everyone Present, then change exceptions.</p>' +
+      '<form id="attendanceForm"><div class="table-wrap"><table style="min-width:550px"><thead><tr><th>Member</th><th>Status</th><th>Absence reason</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="field full" style="margin-top:12px"><label>Correction reason (use when changing an earlier entry)</label><input name="correctionReason" placeholder="Reason for correction, if applicable"></div>' +
+      '<div class="modal-actions"><button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" type="submit">Save attendance</button></div></form>';
+    $('modalBackdrop').classList.add('show');
+
+    $('attendanceForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const formData = new FormData(event.target);
+      const records = roster.map(member => ({
+        memberId: member.Member_ID,
+        status: formData.get('status_' + member.Member_ID),
+        reason: formData.get('reason_' + member.Member_ID),
+        correctionReason: formData.get('correctionReason') || ''
+      }));
+      if (!confirm('Save attendance for ' + records.length + ' members? Every new mark or correction will be audit logged.')) return;
+
+      const button = event.target.querySelector('[type="submit"]');
+      button.disabled = true;
+      button.textContent = 'Saving…';
+      try {
+        const result = await call('saveAttendance', {sessionId, records});
+        closeModal();
+        alert(result.saved + ' attendance records saved.');
+        boot();
+      } catch (error) {
+        alert(error.message);
+        button.disabled = false;
+        button.textContent = 'Save attendance';
+      }
+    });
+  }
+
+  async function closeAttendance(sessionId) {
+    if (!confirm('Close this attendance session? New marks will no longer be accepted.')) return;
+    try {
+      await call('closeAttendanceSession', {sessionId});
+      alert('Attendance session closed.');
+      boot();
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+
+  async function review(approvalId, decision) {
+    const note = prompt('Optional review note:', '');
+    if (note === null) return;
+    if (!confirm('Confirm ' + decision.toLowerCase() + '? This decision will be recorded in the audit log.')) return;
+    try {
+      await call('reviewApproval', {approvalId, decision, notes:note});
+      alert('Approval updated.');
+      boot();
+    } catch (error) {
+      alert(error.message);
+    }
+  }
+
+  function closeModal() {
+    $('modalBackdrop').classList.remove('show');
+    $('modalBody').innerHTML = '';
+  }
+
+  $('modalBackdrop').addEventListener('click', event => {
+    if (event.target === $('modalBackdrop')) closeModal();
+  });
+
+  // Start by reading the one-time Google ID token from the Apps Script URL fragment.
+  startAuth();
+</script>
+</body>
+</html>
