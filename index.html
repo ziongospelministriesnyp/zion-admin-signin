@@ -49,10 +49,38 @@
   }
 
   function handleGoogleCredential(response) {
-    if (!response || !response.credential) {
-      showStatus('Google did not return a sign-in credential. Please try again.', true);
-      return;
-    }
+  if (!response || !response.credential) {
+    showStatus(
+      'Google did not return a sign-in credential. Please try again.',
+      true
+    );
+    return;
+  }
+
+  if (!isValidSecondaryWebAppUrl(APPS_SCRIPT_EXEC_URL)) {
+    showStatus(
+      'Setup incomplete: the secondary Zion Admin /exec URL is invalid.',
+      true
+    );
+    return;
+  }
+
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = APPS_SCRIPT_EXEC_URL;
+  form.style.display = 'none';
+
+  const tokenInput = document.createElement('input');
+  tokenInput.type = 'hidden';
+  tokenInput.name = 'id_token';
+  tokenInput.value = response.credential;
+
+  form.appendChild(tokenInput);
+  document.body.appendChild(form);
+
+  showStatus('Connecting securely to Zion Admin…', false);
+  form.submit();
+}
     if (!isValidSecondaryWebAppUrl(APPS_SCRIPT_EXEC_URL)) {
       showStatus('Setup incomplete: the secondary Zion Admin /exec URL is invalid.', true);
       return;
