@@ -326,7 +326,7 @@
     ).join('');
 
     const nav = [['Dashboard', '⌂']];
-    if (isMain) nav.push(['Churches', '▦'], ['Members', '♙'], ['Small admins', '♧']);
+    if (isMain) nav.push(['Churches', '▦'], ['Members', '♙'], ['All Church Members', '☷'], ['Small admins', '♧']);
     if (isMain || actor.functions.includes('Attendance')) nav.push(['Attendance', '✓']);
     if (isMain || actor.functions.includes('Quotes')) nav.push(['Quotes', '✦']);
     if (isMain || actor.functions.includes('Events')) nav.push(['Events', '▣']);
@@ -347,6 +347,15 @@
   function renderPage() {
     if (ACTIVE === 'Dashboard') {
       dashboard();
+      return;
+    }
+
+    if (ACTIVE === 'All Church Members') {
+      if (DATA.actor.role !== 'MAIN_ADMIN') {
+        $('content').innerHTML = '<div class="panel"><b>Access restricted</b><p class="muted">This directory is available to the Main Admin only.</p></div>';
+        return;
+      }
+      renderAllChurchMembers();
       return;
     }
 
@@ -382,6 +391,93 @@
       '<div class="panel"><div class="panel-head"><div><h3>' + esc(ACTIVE) + '</h3><p>' + rows.length + ' records in your authorized scope</p></div>' +
       '<div class="tools">' + searchBox + addButton + memberActions + '</div></div>' +
       '<div id="tableHolder">' + tableHtml(rows, columns) + '</div></div>';
+  }
+
+  const ALL_CHURCH_MEMBER_COLUMNS = [
+    'Member_ID',
+    'Full_Name',
+    'Email',
+    'Phone',
+    'Church',
+    'Branch',
+    'Membership_Status',
+    'Effective_From',
+    'Effective_To',
+    'Member_Status'
+  ];
+
+  // Main Admin directory: one row per member-to-church relationship.
+  // This is separate from the Members management screen.
+  function getAllChurchMembersRows() {
+    const churchMap = new Map(
+      (DATA.Churches || []).map(church => [church.Church_ID, church])
+    );
+    const linksByMember = new Map();
+
+    (DATA.Member_Churches || []).forEach(link => {
+      if (!linksByMember.has(link.Member_ID)) {
+        linksByMember.set(link.Member_ID, []);
+      }
+      linksByMember.get(link.Member_ID).push(link);
+    });
+
+    const rows = [];
+
+    (DATA.Members || []).forEach(member => {
+      const links = linksByMember.get(member.Member_ID) || [];
+
+      if (!links.length) {
+        rows.push({
+          Member_ID: member.Member_ID || '',
+          Full_Name: member.Full_Name || '',
+          Email: member.Email || '',
+          Phone: member.Phone || '',
+          Church: 'Not assigned',
+          Branch: '',
+          Membership_Status: 'Not assigned',
+          Effective_From: '',
+          Effective_To: '',
+          Member_Status: member.Status || ''
+        });
+        return;
+      }
+
+      links.forEach(link => {
+        const church = churchMap.get(link.Church_ID) || {};
+        rows.push({
+          Member_ID: member.Member_ID || '',
+          Full_Name: member.Full_Name || '',
+          Email: member.Email || '',
+          Phone: member.Phone || '',
+          Church: church.Church_Name || 'Unknown church',
+          Branch: church.Branch_Name || '',
+          Membership_Status: link.Membership_Status || '',
+          Effective_From: link.Effective_From || '',
+          Effective_To: link.Effective_To || '',
+          Member_Status: member.Status || ''
+        });
+      });
+    });
+
+    return rows.sort((a, b) =>
+      String(a.Full_Name).localeCompare(String(b.Full_Name)) ||
+      String(a.Church).localeCompare(String(b.Church))
+    );
+  }
+
+  function renderAllChurchMembers() {
+    const rows = getAllChurchMembersRows();
+    const uniqueMembers = (DATA.Members || []).length;
+
+    $('content').innerHTML =
+      '<div class="panel"><div class="panel-head"><div><h3>All Church Members</h3>' +
+      '<p>' + uniqueMembers + ' registered members · ' + rows.length +
+      ' rows, with each church membership shown separately.</p></div>' +
+      '<div class="tools">' +
+      '<input class="search" id="tableSearch" placeholder="Search members or churches…" oninput="filterTable()">' +
+      '</div></div><div id="tableHolder">' +
+      tableHtml(rows, ALL_CHURCH_MEMBER_COLUMNS) +
+      '</div></div>';
   }
 
   function tableHtml(rows, columns) {
@@ -423,6 +519,18 @@
     const search = $('tableSearch');
     if (!search) return;
     const query = search.value.toLowerCase();
+
+    if (ACTIVE === 'All Church Members') {
+      const rows = getAllChurchMembersRows().filter(row =>
+        ALL_CHURCH_MEMBER_COLUMNS.some(column =>
+          String(row[column] || '').toLowerCase().includes(query)
+        )
+      );
+      $('tableHolder').innerHTML =
+        tableHtml(rows, ALL_CHURCH_MEMBER_COLUMNS);
+      return;
+    }
+
     const config = {
       'Churches': ['Churches', 'Church_Name,Branch_Name,City,State,Country,Status'],
       'Members': ['Members', 'Full_Name,Email,Phone,Status'],
