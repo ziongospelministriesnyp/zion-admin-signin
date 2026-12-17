@@ -122,15 +122,16 @@ function bridgeHtml_(idToken) {
 </head>
 <body>
   <iframe id="zionApp"
-    src="https://ziongospelministriesnyp.github.io/zion-admin-signin/app/"
     title="Zion Multi-Church Admin"></iframe>
 
 <script>
   const APP_ORIGIN = 'https://ziongospelministriesnyp.github.io';
+  const APP_URL = APP_ORIGIN + '/zion-admin-signin/app/';
   const frame = document.getElementById('zionApp');
   const ID_TOKEN = ${safeIdToken};
 
   let bootstrapLoading = false;
+  let bootstrapComplete = false;
 
   function send(type, payload) {
     if (!frame.contentWindow) return;
@@ -148,22 +149,43 @@ function bridgeHtml_(idToken) {
       return;
     }
 
-    if (bootstrapLoading) return;
+    if (bootstrapLoading || bootstrapComplete) return;
     bootstrapLoading = true;
 
-    google.script.run
-      .withSuccessHandler(function(data) {
-        bootstrapLoading = false;
-        send('ZION_BOOTSTRAP', {data:data});
-      })
-      .withFailureHandler(function(error) {
-        bootstrapLoading = false;
-        send('ZION_ERROR', {
-          message:error && error.message
-            ? error.message : String(error)
-        });
-      })
-      .getAdminBootstrap(ID_TOKEN);
+    // Fail visibly if the Apps Script client bridge is unavailable instead
+    // of leaving the dashboard on its loading screen forever.
+    if (typeof google === 'undefined' ||
+        !google.script ||
+        !google.script.run) {
+      bootstrapLoading = false;
+      send('ZION_ERROR', {
+        message:'The Apps Script bridge did not initialize. Reload the Zion sign-in page and try again.'
+      });
+      return;
+    }
+
+    try {
+      google.script.run
+        .withSuccessHandler(function(data) {
+          bootstrapLoading = false;
+          bootstrapComplete = true;
+          send('ZION_BOOTSTRAP', {data:data});
+        })
+        .withFailureHandler(function(error) {
+          bootstrapLoading = false;
+          send('ZION_ERROR', {
+            message:error && error.message
+              ? error.message : String(error)
+          });
+        })
+        .getAdminBootstrap(ID_TOKEN);
+    } catch (error) {
+      bootstrapLoading = false;
+      send('ZION_ERROR', {
+        message:error && error.message
+          ? error.message : String(error)
+      });
+    }
   }
 
   function runAction(message) {
@@ -282,6 +304,15 @@ function bridgeHtml_(idToken) {
       runAction(message);
     }
   });
+
+  // Attach the load listener before navigating the child iframe. This makes
+  // bootstrap independent of the one-shot ZION_READY message and avoids a
+  // race where that message could arrive before this bridge was listening.
+  frame.addEventListener('load', function() {
+    loadBootstrap();
+  });
+
+  frame.src = APP_URL;
 </script>
 </body>
 </html>`;
