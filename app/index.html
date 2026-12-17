@@ -277,7 +277,7 @@
     }[character]));
 
   const fmt = value => {
-    if (!value) return '—';
+    if (value === undefined || value === null || value === '') return '—';
     if (typeof value === 'string' && value.includes('T')) return value.replace('T', ' ').slice(0, 16);
     return String(value);
   };
@@ -774,7 +774,7 @@
     });
 
     const now = new Date();
-    const today = now.toISOString().slice(0,10);
+    const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0,10);
     const activeAssignments = assignments.filter(x => {
       const start = x.Start_Date ? String(x.Start_Date).slice(0,10) : '';
       const end = x.End_Date ? String(x.End_Date).slice(0,10) : '';
