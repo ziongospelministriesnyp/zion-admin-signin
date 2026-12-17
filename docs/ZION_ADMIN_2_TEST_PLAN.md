@@ -76,6 +76,6 @@ Do not merge or deploy to production until:
 - Verify Attendance-only and Quotes-only Small Admins cannot call registration/check-in endpoints.
 
 ## G. Development deployment safety
-- Confirm development Code.gs DB_ID is set to the copied TEST spreadsheet, not the production spreadsheet.
-- Confirm the development Apps Script deployment uses its own project and web app URL.
-- Confirm GitHub Pages production continues to use the current production bridge until the test bridge has been configured and all tests pass.
+- Confirm development Code.gs DB_ID is exactly the owner-authorized 2027 Admin spreadsheet ID.
+- Confirm the intended 2027 secondary Apps Script project is the one receiving the new source, and record the current deployed version before publishing.
+- Confirm the GitHub Pages frontend and Apps Script backend are updated as a coordinated release; do not change the live frontend before the backend version is ready.
