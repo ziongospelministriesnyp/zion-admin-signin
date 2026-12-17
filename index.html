@@ -28,9 +28,8 @@
   // OAuth Client ID is a public identifier, not a client secret.
   const GOOGLE_CLIENT_ID = '422559869864-08214t6eartu0rra2ulmasgqjeot0i9g.apps.googleusercontent.com';
 
-  // IMPORTANT: replace this with the SECONDARY Zion Admin Apps Script URL ending in /exec.
-  // Never use the primary Zion Exams deployment URL.
-  const APPS_SCRIPT_EXEC_URL = 'PASTE_SECONDARY_ZION_ADMIN_WEB_APP_URL_HERE';
+  // SECONDARY Zion Admin Apps Script deployment. Do not replace with the Exams URL.
+  const APPS_SCRIPT_EXEC_URL = 'https://script.google.com/macros/s/AKfycbwCa8q3oK1J-tu1KsSiHPz-LkmbAytZJpr0CSjVfAz2JTD1jatM3gZKvy6_1nna7VvbXw/exec';
 
   function showStatus(message, isError) {
     const el = document.getElementById('status');
@@ -55,17 +54,17 @@
       return;
     }
     if (!isValidSecondaryWebAppUrl(APPS_SCRIPT_EXEC_URL)) {
-      showStatus('Setup incomplete: the secondary Zion Admin /exec URL is not configured.', true);
+      showStatus('Setup incomplete: the secondary Zion Admin /exec URL is invalid.', true);
       return;
     }
-    // Put the short-lived ID token in the URL fragment. URL fragments are not sent in the HTTP request.
+    // Short-lived ID token travels in the URL fragment, which is not sent in the HTTP request.
     const destination = APPS_SCRIPT_EXEC_URL + '#id_token=' + encodeURIComponent(response.credential);
     window.location.replace(destination);
   }
 
   function initializeGoogleSignIn() {
     if (!isValidSecondaryWebAppUrl(APPS_SCRIPT_EXEC_URL)) {
-      showStatus('Setup required: configure the secondary Zion Admin Web App URL before publishing sign-in.', true);
+      showStatus('Setup required: the secondary Zion Admin Web App URL is invalid.', true);
       return;
     }
     if (!window.google || !google.accounts || !google.accounts.id) {
