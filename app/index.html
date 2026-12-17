@@ -97,6 +97,33 @@
     th, td { text-align: left; padding: 12px 13px; border-bottom: 1px solid #edf0f4; font-size: 13px; vertical-align: top; }
     th { background: #f7f9fb; color: #687386; font-size: 11px; text-transform: uppercase; letter-spacing: .045em; position: sticky; top: 0; }
     tr:last-child td { border-bottom: 0; }
+
+    .attendance-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 4px 0 18px; }
+    .attendance-metric { padding: 14px 15px; border: 1px solid #e3e9ed; border-radius: 12px; background: linear-gradient(145deg, #fbfdfd, #f4f8f8); }
+    .attendance-metric strong { display: block; font-size: 25px; line-height: 1.1; color: var(--ink); }
+    .attendance-metric span { display: block; color: var(--muted); font-size: 11px; margin-top: 6px; }
+    .attendance-tabs { display: flex; gap: 7px; overflow-x: auto; padding: 4px 0 13px; border-bottom: 1px solid #edf0f4; }
+    .attendance-tab { flex: 0 0 auto; border: 1px solid var(--line); background: #fff; color: #596779; border-radius: 9px; padding: 9px 13px; font-weight: 750; font-size: 12px; }
+    .attendance-tab.active { background: #e7f3f1; border-color: #b9d8d2; color: var(--teal2); }
+    .attendance-tab span { margin-left: 5px; opacity: .75; font-variant-numeric: tabular-nums; }
+    .attendance-toolbar { display: flex; align-items: center; gap: 9px; margin: 14px 0 10px; }
+    .attendance-toolbar .search { flex: 1; min-width: 160px; }
+    .attendance-toolbar select { max-width: 250px; border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; background: #fff; color: var(--ink); }
+    .attendance-table table { min-width: 760px; }
+    .attendance-session-name { font-weight: 800; color: var(--ink); }
+    .attendance-subline { margin-top: 4px; color: var(--muted); font-size: 11px; }
+    .attendance-church-name { font-weight: 750; color: #25495a; }
+    .attendance-type { display: inline-flex; align-items: center; border-radius: 99px; padding: 4px 8px; background: #edf4f7; color: #31566a; font-size: 10px; font-weight: 800; white-space: nowrap; }
+    .attendance-type.service { background: #e7f3f1; color: #11675d; }
+    .attendance-type.event { background: #fff3df; color: #8b5a13; }
+    .attendance-actions { display: flex; gap: 6px; white-space: nowrap; }
+    @media (max-width: 850px) { .attendance-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 540px) {
+      .attendance-toolbar { align-items: stretch; flex-direction: column; }
+      .attendance-toolbar .search, .attendance-toolbar select { width: 100%; max-width: none; }
+      .attendance-metric { padding: 12px; }
+      .attendance-metric strong { font-size: 22px; }
+    }
     .muted { color: var(--muted); }
     .empty { padding: 40px 15px; text-align: center; color: var(--muted); }
     .empty b { display: block; color: var(--ink); margin-bottom: 5px; }
@@ -222,6 +249,9 @@
 
   let DATA = null;
   let ACTIVE = 'Dashboard';
+  let ATTENDANCE_FILTER = 'All';
+  let ATTENDANCE_CHURCH = 'All';
+  let ATTENDANCE_QUERY = '';
   let REQUEST_COUNTER = 0;
   const PENDING_CALLS = new Map();
 
@@ -385,6 +415,11 @@
       return;
     }
 
+    if (ACTIVE === 'Attendance') {
+      attendancePage();
+      return;
+    }
+
     const config = {
       'Churches': ['Churches', 'Church_Name,Branch_Name,City,State,Country,Status', 'Create church', 'createChurch'],
       'Members': ['Members', 'Full_Name,Email,Phone,Status', 'Register member', 'createMember'],
@@ -417,6 +452,151 @@
       '<div class="panel"><div class="panel-head"><div><h3>' + esc(ACTIVE) + '</h3><p>' + rows.length + ' records in your authorized scope</p></div>' +
       '<div class="tools">' + searchBox + addButton + memberActions + '</div></div>' +
       '<div id="tableHolder">' + tableHtml(rows, columns) + '</div></div>';
+  }
+
+  function attendanceCategory(row) {
+    const type = String(row.Session_Type || '').trim().toLowerCase();
+    if (type.includes('service')) return 'Services';
+    if (type.includes('event')) return 'Events';
+    // Group, Other and general church gatherings are grouped under Church.
+    return 'Church';
+  }
+
+  function attendanceChurchMap() {
+    return new Map((DATA.Churches || []).map(church => [
+      church.Church_ID,
+      {
+        name: [church.Church_Name, church.Branch_Name].filter(Boolean).join(' — ') || 'Church name unavailable',
+        location: [church.City, church.State].filter(Boolean).join(', ')
+      }
+    ]));
+  }
+
+  function attendancePage() {
+    const rows = DATA.Attendance_Sessions || [];
+    const churchMap = attendanceChurchMap();
+    const openCount = rows.filter(row => String(row.Status || '').toLowerCase() === 'open').length;
+    const closedCount = rows.filter(row => String(row.Status || '').toLowerCase() !== 'open').length;
+    const churchCount = new Set(rows.map(row => row.Church_ID).filter(Boolean)).size;
+    const categories = ['All', 'Services', 'Church', 'Events'];
+    const categoryCounts = {
+      All: rows.length,
+      Services: rows.filter(row => attendanceCategory(row) === 'Services').length,
+      Church: rows.filter(row => attendanceCategory(row) === 'Church').length,
+      Events: rows.filter(row => attendanceCategory(row) === 'Events').length
+    };
+    const churchIds = [...new Set(rows.map(row => row.Church_ID).filter(Boolean))];
+    const churchOptions = churchIds.map(id => {
+      const found = churchMap.get(id);
+      return {value:id, label:found ? found.name : 'Church name unavailable'};
+    }).sort((a,b) => a.label.localeCompare(b.label));
+
+    $('content').innerHTML =
+      '<div class="panel">' +
+        '<div class="panel-head"><div><h3>Attendance management</h3><p>Organize attendance by worship services, church gatherings and events across your authorized churches.</p></div>' +
+        '<button class="btn primary" onclick="openForm(\'openAttendanceSession\')">＋ Open attendance</button></div>' +
+        '<div class="attendance-overview">' +
+          '<div class="attendance-metric"><strong>' + rows.length + '</strong><span>Total sessions</span></div>' +
+          '<div class="attendance-metric"><strong>' + openCount + '</strong><span>Open for marking</span></div>' +
+          '<div class="attendance-metric"><strong>' + closedCount + '</strong><span>Closed sessions</span></div>' +
+          '<div class="attendance-metric"><strong>' + churchCount + '</strong><span>Churches represented</span></div>' +
+        '</div>' +
+        '<div class="attendance-tabs" role="tablist" aria-label="Attendance categories">' +
+          categories.map(category =>
+            '<button type="button" class="attendance-tab ' + (ATTENDANCE_FILTER === category ? 'active' : '') +
+            '" aria-pressed="' + (ATTENDANCE_FILTER === category ? 'true' : 'false') +
+            '" onclick="setAttendanceFilter(\'' + category + '\')">' + category +
+            '<span>' + categoryCounts[category] + '</span></button>'
+          ).join('') +
+        '</div>' +
+        '<div class="attendance-toolbar">' +
+          '<input class="search" id="attendanceSearch" value="' + esc(ATTENDANCE_QUERY) + '" placeholder="Search session, church, date or status…" oninput="filterAttendance()">' +
+          '<select id="attendanceChurchFilter" onchange="setAttendanceChurch(this.value)">' +
+            '<option value="All">All churches</option>' +
+            churchOptions.map(option => '<option value="' + esc(option.value) + '" ' + (ATTENDANCE_CHURCH === option.value ? 'selected' : '') + '>' + esc(option.label) + '</option>').join('') +
+          '</select>' +
+        '</div>' +
+        '<p class="muted" id="attendanceResultCount" style="font-size:12px;margin:0 0 10px"></p>' +
+        '<div id="attendanceTableHolder" class="attendance-table"></div>' +
+      '</div>';
+
+    renderAttendanceTable();
+  }
+
+  function getAttendanceViewRows() {
+    const rows = DATA.Attendance_Sessions || [];
+    const churchMap = attendanceChurchMap();
+    const query = ATTENDANCE_QUERY.trim().toLowerCase();
+
+    return rows.filter(row => {
+      if (ATTENDANCE_FILTER !== 'All' && attendanceCategory(row) !== ATTENDANCE_FILTER) return false;
+      if (ATTENDANCE_CHURCH !== 'All' && row.Church_ID !== ATTENDANCE_CHURCH) return false;
+      if (!query) return true;
+      const church = churchMap.get(row.Church_ID);
+      const churchName = church ? church.name : 'Church name unavailable';
+      return [
+        row.Service_or_Event, churchName, church ? church.location : '',
+        row.Session_Type, row.Session_Date, row.Status, row.Session_ID
+      ].some(value => String(value || '').toLowerCase().includes(query));
+    }).sort((a,b) => {
+      const dateA = new Date(a.Session_Date || 0).getTime() || 0;
+      const dateB = new Date(b.Session_Date || 0).getTime() || 0;
+      return dateB - dateA;
+    });
+  }
+
+  function renderAttendanceTable() {
+    const holder = $('attendanceTableHolder');
+    if (!holder) return;
+    const rows = getAttendanceViewRows();
+    const total = (DATA.Attendance_Sessions || []).length;
+    $('attendanceResultCount').textContent = rows.length + ' of ' + total + ' sessions shown in your authorized scope';
+
+    if (!rows.length) {
+      holder.innerHTML = '<div class="empty"><b>No sessions in this view</b>Try another category or church, or open a new attendance session.</div>';
+      return;
+    }
+
+    const churchMap = attendanceChurchMap();
+    const body = rows.map(row => {
+      const church = churchMap.get(row.Church_ID);
+      const churchName = church ? church.name : 'Church name unavailable';
+      const churchLocation = church && church.location ? '<div class="attendance-subline">' + esc(church.location) + '</div>' : '';
+      const category = attendanceCategory(row);
+      const categoryClass = category === 'Services' ? 'service' : (category === 'Events' ? 'event' : '');
+      const status = row.Status || '—';
+      const isOpen = String(status).toLowerCase() === 'open';
+      const action = isOpen
+        ? '<div class="attendance-actions"><button class="btn small primary" onclick="markAttendance(\'' + esc(row.Session_ID) + '\')">Mark attendance</button><button class="btn small" onclick="closeAttendance(\'' + esc(row.Session_ID) + '\')">Close</button></div>'
+        : '<span class="muted">Session closed</span>';
+
+      return '<tr>' +
+        '<td><div class="attendance-session-name">' + esc(row.Service_or_Event || 'Untitled session') + '</div><div class="attendance-subline">' + esc(row.Session_ID || '') + '</div></td>' +
+        '<td><div class="attendance-church-name">' + esc(churchName) + '</div>' + churchLocation + '</td>' +
+        '<td><span class="attendance-type ' + categoryClass + '">' + esc(category) + '</span><div class="attendance-subline">' + esc(row.Session_Type || 'General') + '</div></td>' +
+        '<td>' + esc(fmt(row.Session_Date)) + '</td>' +
+        '<td><span class="status ' + esc(String(status).replace(/[^a-z0-9_-]/gi, '')) + '">' + esc(status) + '</span></td>' +
+        '<td>' + action + '</td>' +
+      '</tr>';
+    }).join('');
+
+    holder.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Session</th><th>Church</th><th>Category</th><th>Session date</th><th>Status</th><th>Actions</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+
+  function filterAttendance() {
+    const input = $('attendanceSearch');
+    ATTENDANCE_QUERY = input ? input.value : '';
+    renderAttendanceTable();
+  }
+
+  function setAttendanceFilter(category) {
+    ATTENDANCE_FILTER = category;
+    attendancePage();
+  }
+
+  function setAttendanceChurch(churchId) {
+    ATTENDANCE_CHURCH = churchId;
+    attendancePage();
   }
 
   function tableHtml(rows, columns) {
