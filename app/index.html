@@ -218,59 +218,53 @@
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
 <script>
-  // Authentication handoff: Google sign-in happens on the separate GitHub Pages origin.
-  // The short-lived Google ID token returns to this Apps Script URL as #id_token=...
+  // GitHub Pages UI uses a validated postMessage bridge. The ID token remains in the Apps Script parent.
   const SIGNIN_URL = 'https://ziongospelministriesnyp.github.io/zion-admin-signin/';
-
   let DATA = null;
   let ACTIVE = 'Dashboard';
-  let ID_TOKEN = null;
-  let AUTH_STARTING = false;
-
+  let PARENT_ORIGIN = '';
+  let CALL_SEQUENCE = 0;
+  const PENDING_CALLS = new Map();
   const $ = id => document.getElementById(id);
-
   const esc = value => String(value === undefined || value === null ? '' : value)
-    .replace(/[&<>"']/g, character => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[character]));
-
+    .replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
   const fmt = value => {
     if (!value) return '—';
     if (typeof value === 'string' && value.includes('T')) return value.replace('T', ' ').slice(0, 16);
     return String(value);
   };
-
-  // Explicit dispatch keeps every browser action mapped to a real public Code.gs function.
-  // All data-changing backend methods accept (payload, confirmed, idToken).
   function call(name, args = {}) {
     return new Promise((resolve, reject) => {
-      if (!ID_TOKEN) {
-        reject(new Error('Your sign-in has expired. Please sign in again.'));
-        return;
-      }
-
-      const runner = google.script.run
-        .withSuccessHandler(resolve)
-        .withFailureHandler(error => reject(new Error(error && error.message ? error.message : String(error))));
-
-      const confirmed = true;
-      switch (name) {
-        case 'createChurch': runner.createChurch(args, confirmed, ID_TOKEN); break;
-        case 'createMember': runner.createMember(args, confirmed, ID_TOKEN); break;
-        case 'assignMemberToChurch': runner.assignMemberToChurch(args, confirmed, ID_TOKEN); break;
-        case 'transferMember': runner.transferMember(args, confirmed, ID_TOKEN); break;
-        case 'assignSmallAdmin': runner.assignSmallAdmin(args, confirmed, ID_TOKEN); break;
-        case 'createQuote': runner.createQuote(args, confirmed, ID_TOKEN); break;
-        case 'createEvent': runner.createEvent(args, confirmed, ID_TOKEN); break;
-        case 'createAnnouncement': runner.createAnnouncement(args, confirmed, ID_TOKEN); break;
-        case 'openAttendanceSession': runner.openAttendanceSession(args, confirmed, ID_TOKEN); break;
-        case 'closeAttendanceSession': runner.closeAttendanceSession(args, confirmed, ID_TOKEN); break;
-        case 'saveAttendance': runner.saveAttendance(args, confirmed, ID_TOKEN); break;
-        case 'reviewApproval': runner.reviewApproval(args, confirmed, ID_TOKEN); break;
-        default: reject(new Error('No save handler is configured for: ' + name));
-      }
+      if (!PARENT_ORIGIN) return reject(new Error('Secure backend connection is not ready. Reload through the Zion sign-in page.'));
+      const id = 'call-' + (++CALL_SEQUENCE) + '-' + Date.now();
+      PENDING_CALLS.set(id, {resolve, reject});
+      window.parent.postMessage({type:'ZION_CALL', id, action:name, args}, PARENT_ORIGIN);
+      window.setTimeout(() => {
+        const pending = PENDING_CALLS.get(id);
+        if (pending) { PENDING_CALLS.delete(id); pending.reject(new Error('The server did not respond. Please retry once.')); }
+      }, 60000);
     });
   }
+  window.addEventListener('message', event => {
+    if (event.source !== window.parent) return;
+    let host;
+    try { host = new URL(event.origin).hostname; } catch (_) { return; }
+    if (!(host === 'script.google.com' || host.endsWith('.googleusercontent.com'))) return;
+    PARENT_ORIGIN = event.origin;
+    const message = event.data || {};
+    if (message.type === 'ZION_BOOTSTRAP') {
+      if (!message.data || !message.data.actor) return showError('The server returned an incomplete admin profile.');
+      DATA = message.data; renderShell();
+    } else if (message.type === 'ZION_ERROR' || message.type === 'ZION_AUTH_REQUIRED') {
+      showError(message.message || 'Please sign in with an authorized Google account.');
+    } else if (message.type === 'ZION_RESULT') {
+      const pending = PENDING_CALLS.get(message.id);
+      if (!pending) return;
+      PENDING_CALLS.delete(message.id);
+      if (message.ok) pending.resolve(message.data);
+      else pending.reject(new Error(message.error || 'The server could not complete this action.'));
+    }
+  });
 
   function showToast(message) {
     const toast = $('toast');
@@ -296,77 +290,11 @@
     $('authHint').textContent = 'Sign in again with an authorized Google account. Contact the Main Admin if your membership or function assignment is missing.';
     $('googleButton').innerHTML = '<a class="btn primary" href="' + SIGNIN_URL + '" target="_top" rel="noopener">Sign in again</a>';
   }
-
-  function startAuth() {
-    if (AUTH_STARTING) return;
-    AUTH_STARTING = true;
-    $('loading').classList.remove('hidden');
-    $('denied').classList.add('hidden');
-    $('workspace').classList.add('hidden');
-
-    if (!google.script || !google.script.url || typeof google.script.url.getLocation !== 'function') {
-      AUTH_STARTING = false;
-      showError('The Apps Script URL API is unavailable. Open the deployed /exec web app directly, not an editor preview or embedded copy.');
-      return;
-    }
-
-    google.script.url.getLocation(function(location) {
-      try {
-        const rawHash = String(location && location.hash ? location.hash : '');
-        const tokenParams = new URLSearchParams(rawHash.replace(/^#/, ''));
-        const token = tokenParams.get('id_token');
-
-        if (!token) {
-          AUTH_STARTING = false;
-          $('loading').classList.add('hidden');
-          $('denied').classList.remove('hidden');
-          $('authTitle').textContent = 'Zion Admin sign in';
-          $('deniedText').textContent = 'Continue through the Zion Google sign-in page.';
-          $('authHint').textContent = 'Your Google identity and church permissions are checked before private data is loaded.';
-          $('googleButton').innerHTML = '<a class="btn primary" href="' + SIGNIN_URL + '" target="_top" rel="noopener">Continue with Google</a>';
-          return;
-        }
-
-        ID_TOKEN = token;
-
-        // Clear the fragment after reading it. The empty params object preserves existing query parameters.
-        try {
-          if (google.script.history && typeof google.script.history.replace === 'function') {
-            google.script.history.replace({}, null, '');
-          }
-        } catch (historyError) {
-          // Clearing browser history is best-effort; token verification still proceeds.
-        }
-
-        AUTH_STARTING = false;
-        boot();
-      } catch (error) {
-        AUTH_STARTING = false;
-        showError('Could not read the sign-in response: ' + (error.message || String(error)));
-      }
-    });
-  }
-
   function boot() {
-    if (!ID_TOKEN) {
-      startAuth();
-      return;
-    }
     $('loading').classList.remove('hidden');
     $('denied').classList.add('hidden');
     $('workspace').classList.add('hidden');
-
-    google.script.run
-      .withSuccessHandler(data => {
-        if (!data || !data.actor) {
-          showError('The server returned an incomplete admin profile. Please contact the Main Admin.');
-          return;
-        }
-        DATA = data;
-        renderShell();
-      })
-      .withFailureHandler(error => showError(error && error.message ? error.message : String(error)))
-      .getAdminBootstrap(ID_TOKEN);
+    window.parent.postMessage({type:'ZION_READY'}, PARENT_ORIGIN || '*');
   }
 
   function renderShell() {
@@ -797,8 +725,8 @@
     if (event.target === $('modalBackdrop')) closeModal();
   });
 
-  // Start by reading the one-time Google ID token from the Apps Script URL fragment.
-  startAuth();
+  // Request authenticated bootstrap data from the Apps Script parent.
+  boot();
 </script>
 </body>
 </html>
