@@ -804,7 +804,12 @@
       title = 'Open attendance session';
       hint = 'Choose the type of gathering. Church gatherings and groups appear in the Church attendance view.';
       fieldsHtml = selectField('churchId', 'Church', churches) + field('name', 'Service or event name') +
-        selectField('sessionType', 'Session category', [\n          {value:'Service',label:'Worship service'},\n          {value:'Event',label:'Church event'},\n          {value:'Group',label:'Church gathering / group'},\n          {value:'Other',label:'Other church attendance'}\n        ]) +
+        selectField('sessionType', 'Session category', [
+          {value:'Service',label:'Worship service'},
+          {value:'Event',label:'Church event'},
+          {value:'Group',label:'Church gathering / group'},
+          {value:'Other',label:'Other church attendance'}
+        ]) +
         field('sessionDate', 'Session date', 'date');
     }
 
