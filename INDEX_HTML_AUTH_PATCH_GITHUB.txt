@@ -1,0 +1,65 @@
+ZION ADMIN — GITHUB PAGES AUTH HANDOFF PATCH
+Use this patch only in the SECONDARY Zion Admin Apps Script project's Index.html.
+Do not edit the primary Zion Exams project. Back up the secondary Index.html before editing.
+
+A. REMOVE the GIS script tag:
+<script src="https://accounts.google.com/gsi/client"></script>
+
+B. Replace this declaration:
+let DATA=null, ACTIVE='Dashboard', ID_TOKEN=null, CLIENT_ID='', GIS_READY=true;
+
+with:
+let DATA=null, ACTIVE='Dashboard', ID_TOKEN=null;
+const SIGNIN_URL='https://ziongospelministriesnyp.github.io/zion-admin-signin/';
+
+C. Replace showError(), startAuth(), tryRenderSignIn(), and handleCredentialResponse() with:
+
+function showError(msg){
+  $('loading').classList.add('hidden');
+  $('workspace').classList.add('hidden');
+  $('denied').classList.remove('hidden');
+  $('authTitle').textContent='Admin access required';
+  $('deniedText').textContent=msg||'Unable to verify access.';
+  $('authHint').textContent='Sign in again with an authorized Google account. Contact the Main Admin if your membership or function assignment is missing.';
+  $('googleButton').innerHTML='<a class="btn primary" href="'+SIGNIN_URL+'" target="_top" rel="noopener">Sign in again</a>';
+}
+
+function startAuth(){
+  google.script.url.getLocation(function(location){
+    const rawHash=String(location && location.hash || '').replace(/^#/,'');
+    const params=new URLSearchParams(rawHash);
+    const token=params.get('id_token');
+    if(token){
+      ID_TOKEN=token;
+      try { google.script.history.replace({}, {}, ''); } catch(e) {}
+      $('denied').classList.add('hidden');
+      $('loading').classList.remove('hidden');
+      boot();
+      return;
+    }
+    $('loading').classList.add('hidden');
+    $('workspace').classList.add('hidden');
+    $('denied').classList.remove('hidden');
+    $('authTitle').textContent='Zion Admin sign in';
+    $('deniedText').textContent='Continue through the Zion Google sign-in page.';
+    $('authHint').textContent='Your Google identity and church permissions are checked before private data is loaded.';
+    $('googleButton').innerHTML='<a class="btn primary" href="'+SIGNIN_URL+'" target="_top" rel="noopener">Continue with Google</a>';
+  });
+}
+
+D. KEEP your existing boot() function exactly as it is:
+function boot(){
+  if(!ID_TOKEN){startAuth();return;}
+  google.script.run
+    .withSuccessHandler(data=>{DATA=data;renderShell();})
+    .withFailureHandler(e=>showError(e.message||String(e)))
+    .getAdminBootstrap(ID_TOKEN);
+}
+
+E. Keep the existing final call:
+startAuth();
+
+F. Save, then Deploy → Manage deployments → Edit → New version → Deploy.
+Do not paste this patch into Code.gs.
+
+Important: the Google Cloud OAuth client must allow the actual GitHub Pages origin. GitHub's shared github.io domain may be disallowed by Google's domain-ownership policy; test before relying on this for production.
