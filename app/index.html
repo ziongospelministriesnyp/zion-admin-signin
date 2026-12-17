@@ -496,7 +496,7 @@
     const rows = DATA.Attendance_Sessions || [];
     const churchMap = attendanceChurchMap();
     const openCount = rows.filter(row => String(row.Status || '').toLowerCase() === 'open').length;
-    const closedCount = rows.filter(row => String(row.Status || '').toLowerCase() !== 'open').length;
+    const scheduledCount = rows.filter(row => String(row.Status || '').toLowerCase() === 'scheduled').length;
     const churchCount = new Set(rows.map(row => row.Church_ID).filter(Boolean)).size;
     const categories = ['All', 'Services', 'Church', 'Events'];
     const categoryCounts = {
@@ -513,12 +513,12 @@
 
     $('content').innerHTML =
       '<div class="panel">' +
-        '<div class="panel-head"><div><h3>Attendance management</h3><p>Organize attendance by worship services, church gatherings and events across your authorized churches.</p></div>' +
+        '<div class="panel-head"><div><h3>Attendance management</h3><p>All 52 Sundays in 2027 are scheduled automatically for each active church. Upcoming sessions open for marking on their date.</p></div>' +
         '<button class="btn primary" onclick="openForm(\'openAttendanceSession\')">＋ Open attendance</button></div>' +
         '<div class="attendance-overview">' +
           '<div class="attendance-metric"><strong>' + rows.length + '</strong><span>Total sessions</span></div>' +
           '<div class="attendance-metric"><strong>' + openCount + '</strong><span>Open for marking</span></div>' +
-          '<div class="attendance-metric"><strong>' + closedCount + '</strong><span>Closed sessions</span></div>' +
+          '<div class="attendance-metric"><strong>' + scheduledCount + '</strong><span>Upcoming Sundays</span></div>' +
           '<div class="attendance-metric"><strong>' + churchCount + '</strong><span>Churches represented</span></div>' +
         '</div>' +
         '<div class="attendance-tabs" role="tablist" aria-label="Attendance categories">' +
@@ -586,9 +586,12 @@
       const categoryClass = category === 'Services' ? 'service' : (category === 'Events' ? 'event' : '');
       const status = row.Status || '—';
       const isOpen = String(status).toLowerCase() === 'open';
+      const isScheduled = String(status).toLowerCase() === 'scheduled';
       const action = isOpen
         ? '<div class="attendance-actions"><button class="btn small primary" onclick="markAttendance(\'' + esc(row.Session_ID) + '\')">Mark attendance</button><button class="btn small" onclick="closeAttendance(\'' + esc(row.Session_ID) + '\')">Close</button></div>'
-        : '<span class="muted">Session closed</span>';
+        : isScheduled
+          ? '<span class="muted">Upcoming · opens on ' + esc(fmt(row.Session_Date)) + '</span>'
+          : '<span class="muted">Session closed</span>';
 
       return '<tr>' +
         '<td><div class="attendance-session-name">' + esc(row.Service_or_Event || 'Untitled session') + '</div><div class="attendance-subline">' + esc(row.Session_ID || '') + '</div></td>' +
