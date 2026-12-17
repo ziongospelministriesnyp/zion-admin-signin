@@ -802,9 +802,9 @@
     }
     if (action === 'openAttendanceSession') {
       title = 'Open attendance session';
-      hint = 'Open one service, event, group or date for attendance marking.';
+      hint = 'Choose the type of gathering. Church gatherings and groups appear in the Church attendance view.';
       fieldsHtml = selectField('churchId', 'Church', churches) + field('name', 'Service or event name') +
-        selectField('sessionType', 'Session type', ['Service','Event','Group','Other'].map(value => ({value, label:value}))) +
+        selectField('sessionType', 'Session category', [\n          {value:'Service',label:'Worship service'},\n          {value:'Event',label:'Church event'},\n          {value:'Group',label:'Church gathering / group'},\n          {value:'Other',label:'Other church attendance'}\n        ]) +
         field('sessionDate', 'Session date', 'date');
     }
 
