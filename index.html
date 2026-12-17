@@ -17,6 +17,10 @@
     #status{font-size:13px;margin-top:16px}
     .error{color:#a52e39}
     .small{font-size:12px;margin-top:22px}
+    .backend-frame{
+      position:fixed;inset:0;width:100%;height:100%;
+      border:0;background:#fff;display:none;z-index:1000
+    }
   </style>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -29,6 +33,16 @@
     <p id="status" role="status">Checking sign-in configuration…</p>
     <p class="small">Only appointed administrators can access private church records. Never share your sign-in token.</p>
   </main>
+
+  <!-- Apps Script runs inside this GitHub Pages frame so its Google warning
+       banner is not shown as the top-level page banner. -->
+  <iframe
+    id="zionBackendFrame"
+    name="zionBackendFrame"
+    class="backend-frame"
+    title="Zion Multi-Church Admin"
+    allow="clipboard-read; clipboard-write">
+  </iframe>
 
   <script>
     // OAuth Client ID is a public identifier, not a client secret.
@@ -69,6 +83,7 @@
       const form = document.createElement('form');
       form.method = 'POST';
       form.action = APPS_SCRIPT_EXEC_URL;
+      form.target = 'zionBackendFrame';
       form.acceptCharset = 'UTF-8';
       form.style.display = 'none';
 
@@ -79,11 +94,25 @@
 
       form.appendChild(tokenInput);
       document.body.appendChild(form);
-      showStatus('Connecting securely to Zion Admin…', false);
+
+      const backendFrame = document.getElementById('zionBackendFrame');
+      if (!backendFrame) {
+        showStatus('The secure app frame could not be started. Reload and try again.', true);
+        return;
+      }
+
+      document.querySelector('main').style.display = 'none';
+      backendFrame.style.display = 'block';
       form.submit();
     }
 
     function initializeGoogleSignIn() {
+      // The sign-in page must be opened directly, not framed by another site.
+      if (window.top !== window.self) {
+        document.body.innerHTML = '<main><h1>Zion Multi-Church Admin</h1><p>Open the official Zion sign-in page directly to continue.</p></main>';
+        return;
+      }
+
       if (!isValidSecondaryWebAppUrl(APPS_SCRIPT_EXEC_URL)) {
         showStatus('Setup required: the secondary Zion Admin Web App URL is invalid.', true);
         return;
