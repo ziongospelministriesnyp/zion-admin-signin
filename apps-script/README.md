@@ -1,68 +1,57 @@
-# Zion Admin 2.0 — Apps Script test deployment
+# Zion Admin 2.0 — Apps Script setup
 
 This folder contains the complete Apps Script backend and manifest for the Zion Admin 2.0 development branch.
 
-## Important: do not connect this branch to the live database
+## Authorized database
 
-The development `Code.gs` intentionally uses:
+The owner has explicitly authorized this development branch to use the existing 2027 Zion Multi-Church Admin secondary spreadsheet:
 
-```js
-const DB_ID = 'REPLACE_WITH_TEST_SPREADSHEET_ID';
-```
+`1TUxbcFAeRccCLh4-xlMy5rEVtokf_KZZ4GJMn6UZ4aI`
 
-Before running `setupCheck()`, create a separate test copy of the Zion Multi-Church Admin spreadsheet:
+The project is currently not running with admins assigned. This branch is therefore prepared to use that database when the new backend is installed and deployed.
 
-1. Open the current Admin spreadsheet.
-2. Use **File → Make a copy** and name it `Zion Multi-Church Admin — TEST`.
-3. Keep sharing restricted to the Main Admin and trusted testers.
-4. Copy the new spreadsheet ID from its URL.
-5. In the development Apps Script `Code.gs`, replace only the placeholder DB_ID with the copied TEST spreadsheet ID.
-6. Confirm `setupCheck()` reports the copied spreadsheet ID and `missingTabs: []`.
+## Install the development backend
 
-Do not use the live spreadsheet ID in this development deployment.
+1. Open the separate Apps Script project used for the Zion Admin secondary backend.
+2. Save a copy of its current `Code.gs` and manifest for rollback.
+3. Replace `Code.gs` with this branch's complete `Code.gs`.
+4. Confirm the `DB_ID` constant matches the authorized spreadsheet ID above.
+5. Replace the manifest with this folder's `appsscript.json` only if the existing manifest needs to match the included V8 configuration.
+6. Run `setupCheck()` and confirm the spreadsheet title, exact spreadsheet ID, and `missingTabs: []`.
+7. Deploy a new Web App version, keeping the intended execution and access settings.
 
-## Create the test Apps Script project
+## Important deployment boundary
 
-1. Create a separate Apps Script project named `Zion Admin 2.0 — TEST`.
-2. Replace its `Code.gs` with this folder's complete `Code.gs`.
-3. Replace its manifest with `appsscript.json`.
-4. Set the test spreadsheet ID as described above.
-5. Run `setupCheck()` and authorize the scopes.
-6. Deploy only as a test Web App; do not change the production deployment.
+The GitHub Pages production frontend currently calls the existing Apps Script Web App URL. The new backend source is committed in the development branch, but it has **not** been installed into Apps Script or deployed. Do not merge/publish the new frontend until the backend is installed, deployed, and the bridge is tested.
 
-The existing GitHub Pages frontend points to the current production Apps Script bridge URL. Do not merge or publish the new frontend until its bridge URL is configured for the test deployment and all role tests pass.
+If you install this source in the intended 2027 Apps Script project and deploy a new version, it will read/write the authorized 2027 secondary spreadsheet. No other Zion Main Platform database is involved.
 
-## What changed in this milestone
+## Included improvements
 
 ### Write safety
-- All existing state-changing handlers are wrapped in a script-wide lock.
-- The lock is held across validation, data writes and audit writes.
-- Write operations invalidate short-lived table caches before checking for duplicates.
-- Attendance saves reject duplicate member IDs in one request, reject invalid statuses and oversized batches, validate active church membership and write new marks/audit records in batches.
+- Script-wide lock around the existing state-changing actions.
+- Attendance batch validation, duplicate-member rejection, batch-size limit and batched writes/audit entries.
+- Cache invalidation before write validation so duplicate checks are not based on stale cached rows.
 
-### Lifecycle APIs
-- Edit church details and activate/deactivate a church.
-- Edit member contact/profile details and activate/deactivate a member.
-- Edit an active Small Admin assignment's church, function and date range.
-- Edit quotes and publish/archive them.
-- Edit events and publish/cancel/archive them.
-- Edit announcements and schedule/cancel/archive their status. This does not send messages.
-- Register an active member for a published event, change registration state and check in an attendee.
-- Read-only Main Admin diagnostics return table row counts and basic configuration.
+### Administration lifecycle
+- Edit and deactivate/reactivate churches.
+- Edit and deactivate/reactivate members.
+- Edit and revoke Small Admin assignments.
+- Edit quotes and control their publish/archive state.
+- Edit events and control publish/cancel/archive state.
+- Edit announcements and control draft/scheduled/cancelled/archive state. These actions do not send messages.
+- Event registration, capacity/waitlist checks, registration status changes and check-in.
+- Main Admin-only, read-only database diagnostics.
 
-### Security rules
-- Main Admin-only lifecycle operations continue to call `requireMain_`.
-- Event registration and check-in require the exact Events function assignment for the event's church.
-- Existing Small Admin bootstrap scoping and server-side Google ID-token verification remain in place.
-- No prayer-request text is exposed through the general Admin bootstrap.
-- No integration with Zion Main Platform is added.
+### Security
+- Existing Google ID-token validation remains server-side.
+- Small Admin authorization remains scoped to exact church/function pairs.
+- Main Admin-only operations continue to require `requireMain_`.
+- Event registration and check-in require the Events assignment for that exact church.
+- Prayer request text remains excluded from the general Admin bootstrap.
 
-## Required tests before production
+## Test plan
 
-Use separate Google accounts and the TEST spreadsheet. Follow `docs/ZION_ADMIN_2_TEST_PLAN.md`.
+Run the role and workflow checks in `docs/ZION_ADMIN_2_TEST_PLAN.md`. Test Main Admin, Attendance-only, Quotes-only and Events-only users, as well as unassigned, inactive, expired and revoked users.
 
-At minimum verify Main Admin, Attendance-only, Quotes-only, Events-only, expired/revoked assignment and unassigned account behavior. Test simultaneous duplicate assignment attempts and duplicate attendance requests.
-
-## Promotion to production
-
-Do not copy this Code.gs or merge the frontend into `main` until tests pass. Production promotion must be a separate reviewed change that intentionally restores the real production spreadsheet ID and updates the production Apps Script deployment.
+The JavaScript source and frontend have passed static syntax checks. This is not a substitute for running `setupCheck()`, deploying the Web App, and testing real Google accounts and spreadsheet writes.
