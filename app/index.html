@@ -924,8 +924,9 @@
       try {
         const result = await call('saveAttendance', {sessionId, records});
         closeModal();
-        alert(result.saved + ' attendance records saved.');
-        boot();
+        showToast(result.saved + ' attendance records saved.');
+        // Keep the authenticated workspace open. The bridge sends the initial
+        // bootstrap only once, so calling boot() here would leave the page loading.
       } catch (error) {
         alert(error.message);
         button.disabled = false;
@@ -938,8 +939,10 @@
     if (!confirm('Close this attendance session? New marks will no longer be accepted.')) return;
     try {
       await call('closeAttendanceSession', {sessionId});
-      alert('Attendance session closed.');
-      boot();
+      const session = (DATA.Attendance_Sessions || []).find(item => item.Session_ID === sessionId);
+      if (session) session.Status = 'Closed';
+      attendancePage();
+      showToast('Attendance session closed.');
     } catch (error) {
       alert(error.message);
     }
