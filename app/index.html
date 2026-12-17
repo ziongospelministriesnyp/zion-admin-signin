@@ -304,6 +304,7 @@
 
     const actor = DATA.actor;
     const isMain = actor.role === 'MAIN_ADMIN';
+    $('stats').classList.toggle('hidden', !isMain);
 
     $('identity').textContent = actor.email || '';
     $('welcomeTitle').textContent = isMain ? 'Welcome back, Main Admin' : 'Welcome, Small Admin';
@@ -892,6 +893,12 @@
           const event = (DATA.Events || []).find(item => item.Event_ID === option.value);
           option.hidden = Boolean(event && churchControl.value && event.Church_ID !== churchControl.value);
         });
+
+        const chosenEvent = (DATA.Events || []).find(item => item.Event_ID === eventControl.value);
+        if (isEvent && chosenEvent && churchControl.value && chosenEvent.Church_ID !== churchControl.value) {
+          eventControl.value = '';
+          nameControl.value = '';
+        }
 
         if (!isEvent) {
           nameControl.value = typeControl.value === 'Service'
