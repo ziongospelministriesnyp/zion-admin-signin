@@ -1,6 +1,6 @@
 /**
  * Zion Multi-Church Admin — SECONDARY project only.
- * Database: 1TUxbcFAeRccCLh4-xlMy5rEVtokf_KZZ4GJMn6UZ4aI
+ * Development database: set DB_ID to a copied TEST spreadsheet before running setupCheck().
  * Deploy using zion.tech.nyp@gmail.com.
  *
  * Architecture:
