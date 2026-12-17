@@ -49,3 +49,33 @@ Do not merge or deploy to production until:
 - Attendance marks count member-session records, not unique people.
 - Church report attendance totals include saved marks only.
 - Event and quote totals include all statuses unless the report label states otherwise.
+
+
+## E. New lifecycle APIs
+- Edit church profile fields; verify Church_ID and historical references do not change.
+- Deactivate a church; verify its Small Admin assignment no longer authorizes access.
+- Reactivate the church; verify a still-valid assignment works again.
+- Edit member name/email/phone/consent; verify duplicate email is rejected.
+- Deactivate a member; verify sign-in is rejected even if assignment rows remain active.
+- Reactivate a member and verify valid assignments work again.
+- Edit an active Small Admin assignment; verify date range and overlap checks.
+- Verify revoked assignments cannot be edited.
+- Edit quote/event/announcement as Main Admin; verify before/after audit entries.
+- Verify pending quote/event records must be processed by Approvals before edit/status changes.
+- Verify announcement status changes do not send email, SMS or push messages.
+
+## F. Event registration workflows
+- Register an active church member for a published event with open registration.
+- Reject duplicate non-cancelled registration for the same member/event.
+- Reject registration for a member who is not actively linked to the event's church.
+- Verify capacity places additional registrations on Waitlist.
+- Verify registration manager cannot move a waitlisted row to Registered/Going when capacity is full.
+- Verify cancelled and waitlisted registrations cannot check in.
+- Verify repeated check-in is rejected.
+- Verify Events-only Small Admin can manage registrations only for event church/function assignments.
+- Verify Attendance-only and Quotes-only Small Admins cannot call registration/check-in endpoints.
+
+## G. Development deployment safety
+- Confirm development Code.gs DB_ID is set to the copied TEST spreadsheet, not the production spreadsheet.
+- Confirm the development Apps Script deployment uses its own project and web app URL.
+- Confirm GitHub Pages production continues to use the current production bridge until the test bridge has been configured and all tests pass.
