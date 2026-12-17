@@ -7,11 +7,16 @@
   <title>Zion Multi-Church Admin — Sign in</title>
   <style>
     :root{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#172238;background:#f2f5fa}
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px}
     main{width:min(490px,100%);background:#fff;border:1px solid #dbe1e8;border-radius:20px;padding:30px;box-shadow:0 12px 34px rgba(26,43,66,.07);text-align:center}
     .mark{height:48px;width:48px;display:grid;place-items:center;margin:0 auto 14px;border-radius:14px;background:linear-gradient(145deg,#137d70,#173e59);color:#fff;font-weight:900;font-size:22px}
-    h1{font-size:22px;margin:0 0 8px}p{color:#687386;line-height:1.5}.signin{display:flex;justify-content:center;min-height:46px;margin-top:22px}
-    #status{font-size:13px;margin-top:16px}.error{color:#a52e39}.small{font-size:12px;margin-top:22px}
+    h1{font-size:22px;margin:0 0 8px}
+    p{color:#687386;line-height:1.5}
+    .signin{display:flex;justify-content:center;min-height:46px;margin-top:22px}
+    #status{font-size:13px;margin-top:16px}
+    .error{color:#a52e39}
+    .small{font-size:12px;margin-top:22px}
   </style>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -24,93 +29,90 @@
     <p id="status" role="status">Checking sign-in configuration…</p>
     <p class="small">Only appointed administrators can access private church records. Never share your sign-in token.</p>
   </main>
-<script>
-  // OAuth Client ID is a public identifier, not a client secret.
-  const GOOGLE_CLIENT_ID = '422559869864-08214t6eartu0rra2ulmasgqjeot0i9g.apps.googleusercontent.com';
 
-  // SECONDARY Zion Admin Apps Script deployment. Do not replace with the Exams URL.
-  const APPS_SCRIPT_EXEC_URL = 'https://script.google.com/macros/s/AKfycbwCa8q3oK1J-tu1KsSiHPz-LkmbAytZJpr0CSjVfAz2JTD1jatM3gZKvy6_1nna7VvbXw/exec';
+  <script>
+    // OAuth Client ID is a public identifier, not a client secret.
+    const GOOGLE_CLIENT_ID = '422559869864-08214t6eartu0rra2ulmasgqjeot0i9g.apps.googleusercontent.com';
 
-  function showStatus(message, isError) {
-    const el = document.getElementById('status');
-    el.textContent = message;
-    el.className = isError ? 'error' : '';
-  }
+    // SECONDARY Zion Admin Apps Script deployment. Do not replace with the Exams URL.
+    const APPS_SCRIPT_EXEC_URL = 'https://script.google.com/macros/s/AKfycbwCa8q3oK1J-tu1KsSiHPz-LkmbAytZJpr0CSjVfAz2JTD1jatM3gZKvy6_1nna7VvbXw/exec';
 
-  function isValidSecondaryWebAppUrl(value) {
-    try {
-      const u = new URL(value);
-      return u.origin === 'https://script.google.com' &&
-        /^\/macros\/s\/[^/]+\/exec$/.test(u.pathname) &&
-        !u.search && !u.hash;
-    } catch (_) {
-      return false;
+    function showStatus(message, isError) {
+      const el = document.getElementById('status');
+      el.textContent = message;
+      el.className = isError ? 'error' : '';
     }
-  }
 
-  function handleGoogleCredential(response) {
-  if (!response || !response.credential) {
-    showStatus(
-      'Google did not return a sign-in credential. Please try again.',
-      true
-    );
-    return;
-  }
-
-  if (!isValidSecondaryWebAppUrl(APPS_SCRIPT_EXEC_URL)) {
-    showStatus(
-      'Setup incomplete: the secondary Zion Admin /exec URL is invalid.',
-      true
-    );
-    return;
-  }
-
-  const form = document.createElement('form');
-  form.method = 'POST';
-  form.action = APPS_SCRIPT_EXEC_URL;
-  form.style.display = 'none';
-
-  const tokenInput = document.createElement('input');
-  tokenInput.type = 'hidden';
-  tokenInput.name = 'id_token';
-  tokenInput.value = response.credential;
-
-  form.appendChild(tokenInput);
-  document.body.appendChild(form);
-
-  showStatus('Connecting securely to Zion Admin…', false);
-  form.submit();
-}
-    if (!isValidSecondaryWebAppUrl(APPS_SCRIPT_EXEC_URL)) {
-      showStatus('Setup incomplete: the secondary Zion Admin /exec URL is invalid.', true);
-      return;
+    function isValidSecondaryWebAppUrl(value) {
+      try {
+        const u = new URL(value);
+        return u.origin === 'https://script.google.com' &&
+          /^\/macros\/s\/[^/]+\/exec$/.test(u.pathname) &&
+          !u.search && !u.hash;
+      } catch (_) {
+        return false;
+      }
     }
-    // Short-lived ID token travels in the URL fragment, which is not sent in the HTTP request.
-    const destination = APPS_SCRIPT_EXEC_URL + '#id_token=' + encodeURIComponent(response.credential);
-    window.location.replace(destination);
-  }
 
-  function initializeGoogleSignIn() {
-    if (!isValidSecondaryWebAppUrl(APPS_SCRIPT_EXEC_URL)) {
-      showStatus('Setup required: the secondary Zion Admin Web App URL is invalid.', true);
-      return;
+    function handleGoogleCredential(response) {
+      if (!response || !response.credential) {
+        showStatus('Google did not return a sign-in credential. Please try again.', true);
+        return;
+      }
+
+      if (!isValidSecondaryWebAppUrl(APPS_SCRIPT_EXEC_URL)) {
+        showStatus('Setup incomplete: the secondary Zion Admin /exec URL is invalid.', true);
+        return;
+      }
+
+      // Send the short-lived Google ID token in the POST body, not in the URL.
+      const form = document.createElement('form');
+      form.method = 'POST';
+      form.action = APPS_SCRIPT_EXEC_URL;
+      form.acceptCharset = 'UTF-8';
+      form.style.display = 'none';
+
+      const tokenInput = document.createElement('input');
+      tokenInput.type = 'hidden';
+      tokenInput.name = 'id_token';
+      tokenInput.value = response.credential;
+
+      form.appendChild(tokenInput);
+      document.body.appendChild(form);
+      showStatus('Connecting securely to Zion Admin…', false);
+      form.submit();
     }
-    if (!window.google || !google.accounts || !google.accounts.id) {
-      showStatus('Google Sign-In could not load. Check your connection and reload.', true);
-      return;
+
+    function initializeGoogleSignIn() {
+      if (!isValidSecondaryWebAppUrl(APPS_SCRIPT_EXEC_URL)) {
+        showStatus('Setup required: the secondary Zion Admin Web App URL is invalid.', true);
+        return;
+      }
+
+      if (!window.google || !google.accounts || !google.accounts.id) {
+        showStatus('Google Sign-In could not load. Check your connection and reload.', true);
+        return;
+      }
+
+      google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: handleGoogleCredential,
+        auto_select: false,
+        cancel_on_tap_outside: true
+      });
+
+      google.accounts.id.renderButton(document.getElementById('googleButton'), {
+        theme: 'outline',
+        size: 'large',
+        shape: 'pill',
+        text: 'continue_with',
+        width: 280
+      });
+
+      showStatus('Ready. Continue with your authorized Google account.', false);
     }
-    google.accounts.id.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      callback: handleGoogleCredential,
-      auto_select: false,
-      cancel_on_tap_outside: true
-    });
-    google.accounts.id.renderButton(document.getElementById('googleButton'), {
-      theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', width: 280
-    });
-    showStatus('Ready. Continue with your authorized Google account.', false);
-  }
-  window.addEventListener('load', initializeGoogleSignIn);
-</script>
+
+    window.addEventListener('load', initializeGoogleSignIn);
+  </script>
 </body>
 </html>
