@@ -1914,5 +1914,5 @@ function checkInEventRegistration(p,c,t){return withWriteLock_('checkInEventRegi
 function getAdminDiagnostics(idToken){
  const actor=requireMain_(idToken),ss=db_(),result={appName:APP_NAME,spreadsheetId:DB_ID,timeZone:ss.getSpreadsheetTimeZone(),cacheSeconds:CACHE_SECONDS,tables:{}};
  Object.keys(TABLES).forEach(name=>{const sh=ss.getSheetByName(name);result.tables[name]=sh?Math.max(0,sh.getLastRow()-1):null;});
- result.generatedAt=now_().toISOString();audit_(actor,'VIEW_ADMIN_DIAGNOSTICS','Platform_Config','', '', {tableCounts:true}, '');return result;
+ result.generatedAt=now_().toISOString();return result;
 }
